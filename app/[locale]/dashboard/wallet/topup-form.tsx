@@ -161,6 +161,8 @@ export function WalletTopUpForm({
   const locale = useLocale();
   const [amount, setAmount] = useState("");
   const [wa, setWa] = useState(whatsapp || "");
+  // Sudah pernah isi nomor → tampilkan ringkas, input hanya muncul bila "Ubah".
+  const [editingWa, setEditingWa] = useState(!whatsapp);
   const [method, setMethod] = useState<"SUMOPOD" | "BSC">(
     bscConfigured ? "BSC" : "SUMOPOD",
   );
@@ -546,6 +548,27 @@ export function WalletTopUpForm({
   return (
     <div className="space-y-8">
       {/* WhatsApp Number */}
+      {!editingWa && whatsapp ? (
+      <section className="flex items-center justify-between gap-3 rounded-xl border border-green-500/20 bg-green-500/[0.06] px-4 py-3">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-green-500/15 text-green-400">
+            <CheckIcon className="h-3.5 w-3.5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">{t("waSavedLabel")}</p>
+            <p className="truncate font-mono text-sm font-semibold text-foreground">{wa}</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">{t("waSavedNote")}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setEditingWa(true)}
+          className="shrink-0 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-white/20 hover:text-foreground"
+        >
+          {t("waChange")}
+        </button>
+      </section>
+      ) : (
       <section className="space-y-3">
         <div className="flex items-center gap-2">
           <MessageCircleIcon className="h-4 w-4 text-accent" />
@@ -611,6 +634,7 @@ export function WalletTopUpForm({
           </p>
         </div>
       </section>
+      )}
 
       {/* Credit Amount */}
       <section className="space-y-4">

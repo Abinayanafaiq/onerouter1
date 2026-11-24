@@ -7,7 +7,8 @@ import {
   isPakasirConfigured,
 } from "@/app/lib/pakasir";
 import { checkOrderCreateLimit, orderCreateRateLimitResponse } from "@/app/lib/rate-limit";
-import { normalizeWhatsApp, INVALID_WHATSAPP_ERROR } from "@/app/lib/whatsapp";
+import { INVALID_WHATSAPP_ERROR } from "@/app/lib/whatsapp";
+import { resolveWhatsApp } from "@/app/lib/whatsapp-server";
 import { parseTopupAmount } from "@/app/lib/topup";
 
 const WALLET_TOPUP_PACKAGE_ID = "wallet-topup";
@@ -37,12 +38,14 @@ export async function POST(request: Request) {
     }
     const amount = parsedAmount.amount;
 
-    if (typeof body.whatsapp !== "string" || !body.whatsapp.trim()) {
-      return NextResponse.json({ success: false, error: "Nomor WhatsApp wajib diisi" }, { status: 400 });
-    }
-    const whatsapp = normalizeWhatsApp(body.whatsapp);
+    // Kosong → pakai nomor yang sudah pernah diisi user.
+    const wa = await resolveWhatsApp(userId, body.whatsapp);
+    const whatsapp = wa.whatsapp;
     if (!whatsapp) {
-      return NextResponse.json({ success: false, error: INVALID_WHATSAPP_ERROR }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: wa.provided ? INVALID_WHATSAPP_ERROR : "Nomor WhatsApp wajib diisi" },
+        { status: 400 },
+      );
     }
 
     if (!(await isPakasirConfigured())) {
@@ -70,10 +73,12 @@ export async function POST(request: Request) {
       },
     });
 
-    await prisma.user.update({
-      where: { id: userId },
-      data: { whatsapp },
-    }).catch(() => {});
+    if (wa.shouldSave) {
+      await prisma.user.update({
+        where: { id: userId },
+        data: { whatsapp },
+      }).catch(() => {});
+    }
 
     // API v2: buat transaksi QRIS — response berisi txn_id (disimpan untuk
     // cek status) dan qr_string (ditampilkan sebagai QR di halaman wallet).

@@ -8,7 +8,8 @@ import { approvePaidOrder } from "@/app/lib/order-approval";
 import { checkOrderCreateLimit, orderCreateRateLimitResponse } from "@/app/lib/rate-limit";
 import { toksToIdr, formatToks } from "@/app/lib/constants";
 import { WALLET_TX_TYPES } from "@/app/lib/wallet";
-import { normalizeWhatsApp, INVALID_WHATSAPP_ERROR } from "@/app/lib/whatsapp";
+import { INVALID_WHATSAPP_ERROR } from "@/app/lib/whatsapp";
+import { resolveWhatsApp } from "@/app/lib/whatsapp-server";
 
 export const dynamic = "force-dynamic";
 
@@ -82,14 +83,12 @@ export async function POST(request: Request) {
     const costIdr = toksToIdr(costToks);
     const costDecimal = new Prisma.Decimal(costIdr);
     // WhatsApp opsional di sini, tapi bila diisi harus nomor yang valid.
-    let whatsapp = "";
-    if (typeof body.whatsapp === "string" && body.whatsapp.trim()) {
-      const normalized = normalizeWhatsApp(body.whatsapp);
-      if (!normalized) {
-        return NextResponse.json({ success: false, error: INVALID_WHATSAPP_ERROR }, { status: 400 });
-      }
-      whatsapp = normalized;
+    // Kosong → pakai nomor yang sudah pernah diisi user (bila ada).
+    const wa = await resolveWhatsApp(userId, body.whatsapp);
+    if (wa.provided && !wa.whatsapp) {
+      return NextResponse.json({ success: false, error: INVALID_WHATSAPP_ERROR }, { status: 400 });
     }
+    const whatsapp = wa.whatsapp ?? "";
 
     const created = await prisma.$transaction(async (tx) => {
       const wallet = await tx.wallet.upsert({
@@ -152,7 +151,7 @@ export async function POST(request: Request) {
 
     const order = created;
 
-    if (whatsapp) {
+    if (wa.shouldSave) {
       await prisma.user.update({
         where: { id: userId },
         data: { whatsapp },

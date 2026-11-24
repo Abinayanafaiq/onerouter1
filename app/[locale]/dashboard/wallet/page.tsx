@@ -10,6 +10,7 @@ import { ADMIN_EMAIL } from "@/app/lib/constants";
 import { Link } from "@/i18n/navigation";
 import { WalletTopUpForm } from "./topup-form";
 import { WALLET_TOPUP_PACKAGE_ID } from "@/app/lib/order-approval";
+import { getSavedWhatsApp } from "@/app/lib/whatsapp-server";
 
 /* ------------------------------------------------------------------ */
 /* Inline icons                                                        */
@@ -143,16 +144,12 @@ export default async function WalletPage() {
   if (!userId) return null;
 
   const wallet = await getOrCreateWallet(userId);
-  const [transactions, summary, bscConfigured, telegramGroupUrl, lastOrder, paidTopUps] = await Promise.all([
+  const [transactions, summary, bscConfigured, telegramGroupUrl, savedWhatsapp, paidTopUps] = await Promise.all([
     getTransactions(wallet.id, 100),
     getWalletSummary(userId),
     isBscConfigured(),
     getTelegramGroupUrl(),
-    prisma.order.findFirst({
-      where: { userId, whatsapp: { not: null } },
-      orderBy: { createdAt: "desc" },
-      select: { whatsapp: true },
-    }),
+    getSavedWhatsApp(userId),
     prisma.order.findMany({
       where: { userId, packageId: WALLET_TOPUP_PACKAGE_ID, status: "APPROVED" },
       orderBy: { createdAt: "desc" },
@@ -290,7 +287,7 @@ export default async function WalletPage() {
           </div>
 
           <WalletTopUpForm
-            whatsapp={lastOrder?.whatsapp}
+            whatsapp={savedWhatsapp}
             bscConfigured={bscConfigured}
           />
         </div>

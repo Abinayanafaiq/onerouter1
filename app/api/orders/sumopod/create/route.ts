@@ -6,7 +6,8 @@ import { validateRenewalKey } from "@/app/lib/package-renewal";
 import { createPayment, isSumopodConfigured } from "@/app/lib/sumopod";
 import { checkOrderCreateLimit, orderCreateRateLimitResponse } from "@/app/lib/rate-limit";
 import { getSiteUrl } from "@/app/lib/site";
-import { normalizeWhatsApp, INVALID_WHATSAPP_ERROR } from "@/app/lib/whatsapp";
+import { INVALID_WHATSAPP_ERROR } from "@/app/lib/whatsapp";
+import { resolveWhatsApp } from "@/app/lib/whatsapp-server";
 
 export async function POST(request: Request) {
   try {
@@ -30,12 +31,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Package ID diperlukan" }, { status: 400 });
     }
 
-    if (typeof body.whatsapp !== "string" || !body.whatsapp.trim()) {
-      return NextResponse.json({ success: false, error: "Nomor WhatsApp wajib diisi" }, { status: 400 });
-    }
-    const whatsapp = normalizeWhatsApp(body.whatsapp);
+    // Kosong → pakai nomor yang sudah pernah diisi user.
+    const wa = await resolveWhatsApp(userId, body.whatsapp);
+    const whatsapp = wa.whatsapp;
     if (!whatsapp) {
-      return NextResponse.json({ success: false, error: INVALID_WHATSAPP_ERROR }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: wa.provided ? INVALID_WHATSAPP_ERROR : "Nomor WhatsApp wajib diisi" },
+        { status: 400 },
+      );
     }
 
     const pkg = await findPackage(body.packageId);
@@ -92,10 +95,12 @@ export async function POST(request: Request) {
       },
     });
 
-    await prisma.user.update({
-      where: { id: userId },
-      data: { whatsapp },
-    }).catch(() => {});
+    if (wa.shouldSave) {
+      await prisma.user.update({
+        where: { id: userId },
+        data: { whatsapp },
+      }).catch(() => {});
+    }
 
     await prisma.package.update({
       where: { id: body.packageId },

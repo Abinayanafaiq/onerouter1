@@ -30,6 +30,7 @@ export function CheckoutForm({
   sumopodConfigured,
   bscConfigured,
   renewApiKeyId,
+  savedWhatsapp,
 }: {
   packageId: string;
   amount: number;
@@ -40,6 +41,7 @@ export function CheckoutForm({
   sumopodConfigured: boolean;
   bscConfigured: boolean;
   renewApiKeyId?: string | null;
+  savedWhatsapp?: string | null;
 }) {
   const router = useRouter();
   // Renew hanya didukung via QRIS (endpoint crypto belum meneruskan
@@ -58,7 +60,9 @@ export function CheckoutForm({
         : "CRYPTO";
   const [method, setMethod] = useState<"TOKS" | "SUMOPOD" | "CRYPTO" | "BSC">(defaultTab);
   const [chain, setChain] = useState(chains[0]?.id ?? "");
-  const [whatsapp, setWhatsapp] = useState("");
+  const [whatsapp, setWhatsapp] = useState(savedWhatsapp || "");
+  // Sudah pernah isi nomor → tampilkan ringkas, input hanya muncul bila "Ubah".
+  const [editingWa, setEditingWa] = useState(!savedWhatsapp);
   const [submitting, setSubmitting] = useState(false);
   const [cryptoResult, setCryptoResult] = useState<
     { ok: true; checkoutLink: string; provider: string } | { ok: false; error: string } | null
@@ -337,21 +341,42 @@ export function CheckoutForm({
 
   return (
     <div ref={rootRef} className="scroll-mt-20 space-y-5">
-      <div>
-        <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block mb-2">
-          Nomor WhatsApp
-        </label>
-        <input
-          type="tel"
-          value={whatsapp}
-          onChange={(e) => setWhatsapp(e.target.value)}
-          placeholder="08xxxxxxxxxx"
-          className="w-full px-4 py-2.5 border border-white/[0.09] rounded-xl bg-white/[0.02] text-sm text-foreground placeholder:text-muted-foreground/50 outline-none transition focus:border-accent/40 focus:bg-white/[0.04]"
-        />
-        <p className="text-xs text-muted-foreground mt-1.5">
-          Admin akan menghubungi via WhatsApp bila ada masalah
-        </p>
-      </div>
+      {!editingWa && savedWhatsapp ? (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Nomor WhatsApp tersimpan
+            </p>
+            <p className="mt-0.5 truncate font-mono text-sm font-semibold text-foreground">{whatsapp}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Admin akan menghubungi via WhatsApp bila ada masalah
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEditingWa(true)}
+            className="shrink-0 rounded-lg border border-white/[0.1] px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-white/20 hover:text-foreground"
+          >
+            Ubah
+          </button>
+        </div>
+      ) : (
+        <div>
+          <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block mb-2">
+            Nomor WhatsApp
+          </label>
+          <input
+            type="tel"
+            value={whatsapp}
+            onChange={(e) => setWhatsapp(e.target.value)}
+            placeholder="08xxxxxxxxxx"
+            className="w-full px-4 py-2.5 border border-white/[0.09] rounded-xl bg-white/[0.02] text-sm text-foreground placeholder:text-muted-foreground/50 outline-none transition focus:border-accent/40 focus:bg-white/[0.04]"
+          />
+          <p className="text-xs text-muted-foreground mt-1.5">
+            Admin akan menghubungi via WhatsApp bila ada masalah
+          </p>
+        </div>
+      )}
 
       <div>
         <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block mb-2">

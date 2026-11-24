@@ -10,6 +10,7 @@ import { redirect, Link } from "@/i18n/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { CheckoutForm } from "./form";
 import { validateRenewalKey } from "@/app/lib/package-renewal";
+import { getSavedWhatsApp } from "@/app/lib/whatsapp-server";
 
 export const metadata: Metadata = {
   title: "Checkout",
@@ -87,10 +88,11 @@ export default async function CheckoutPage({
     }
   }
 
-  const [sumopodConfigured, bscConfigured, walletBalanceIdr] = await Promise.all([
+  const [sumopodConfigured, bscConfigured, walletBalanceIdr, savedWhatsapp] = await Promise.all([
     isSumopodConfigured(),
     isBscConfigured(),
     userId ? getWalletBalance(userId) : Promise.resolve(0),
+    userId ? getSavedWhatsApp(userId) : Promise.resolve(null),
   ]);
   const toksBalance = idrToToks(walletBalanceIdr);
 
@@ -243,6 +245,7 @@ export default async function CheckoutPage({
             sumopodConfigured={sumopodConfigured}
             bscConfigured={PACKAGE_CRYPTO_ENABLED && bscConfigured}
             renewApiKeyId={renewalKey?.id ?? null}
+            savedWhatsapp={savedWhatsapp}
           />
           <p className="mt-4 text-center text-[12px] text-muted-foreground">
             {tt.rich("agreePurchase", {
