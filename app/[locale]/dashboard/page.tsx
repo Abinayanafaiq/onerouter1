@@ -1,7 +1,6 @@
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
-import { getOrCreateWallet, getTransactions } from "@/app/lib/wallet";
-import { getWalletSummary } from "@/app/lib/usage-stats";
+import { getTransactions } from "@/app/lib/wallet";
 import { getAvailableModels } from "@/app/lib/models";
 import { TOKS_LABEL, idrToToks, idrToUsd } from "@/app/lib/constants";
 import { getTranslations, getLocale } from "next-intl/server";
@@ -15,6 +14,20 @@ import { getAllPackages } from "@/app/lib/packages";
 export const dynamic = "force-dynamic";
 
 const API_BASE_URL = "https://9inference.cloud/v1";
+
+/**
+ * Statistik dashboard bersifat opsional: kalau satu query gagal (mis. pool
+ * koneksi connection_limit=2 sedang penuh oleh trafik /v1), tampilkan nilai
+ * fallback alih-alih membuat seluruh halaman error 500.
+ */
+async function safe<T>(label: string, promise: Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await promise;
+  } catch (e) {
+    console.warn(`[dashboard] fallback for ${label}:`, e instanceof Error ? e.message : e);
+    return fallback;
+  }
+}
 
 /** Reference currency for an IDR amount: Rp for id, US$ for en. */
 function fmtIdrRef(idr: number, locale: string, max = 2): string {
@@ -122,60 +135,94 @@ export default async function DashboardPage() {
   sevenDaysAgo.setDate(now.getDate() - 6);
   sevenDaysAgo.setHours(0, 0, 0, 0);
 
-  const wallet = await getOrCreateWallet(userId);
-  const walletId = wallet.id;
-  const balance = Number(wallet.balance);
+  const latencySince = new Date(now);
+  latencySince.setDate(now.getDate() - 30);
 
-  const [
-    summary,
-    recentTransactions,
-    availableModels,
-    apiKeys,
-    tokensAgg,
-    totalRequests,
-    monthlySpendAgg,
-    avgLatencyAgg,
-    sevenDayLogs,
-    promoPackages,
-  ] = await Promise.all([
-    getWalletSummary(userId),
-    getTransactions(walletId, 7),
-    getAvailableModels(),
-    prisma.apiKey.findMany({
-      where: { userId, deletedAt: null },
-      orderBy: { createdAt: "desc" },
-      take: 4,
-    }),
-    prisma.usageLog.aggregate({
-      where: { userId, status: "success" },
-      _sum: { totalTokens: true },
-    }),
-    prisma.usageLog.count({ where: { userId } }),
-    prisma.usageLog.aggregate({
-      where: { userId, status: "success", createdAt: { gte: startOfMonth } },
-      _sum: { totalCost: true },
-    }),
-    prisma.apiRequestLog.aggregate({
-      where: { userId },
-      _avg: { responseTime: true },
-      _count: true,
-    }),
-    prisma.usageLog.findMany({
-      where: { userId, status: "success", createdAt: { gte: sevenDaysAgo } },
-      select: { totalCost: true, createdAt: true },
-    }),
-    getAllPackages(),
-  ]);
+  // Read-only: jangan upsert di sini. Upsert memegang transaksi di pool yang
+  // cuma 2 koneksi dan sering timeout saat user aktif memakai API. Wallet dibuat
+  // lazily oleh getOrCreateWallet saat top-up / pemakaian pertama.
+  const wallet = await safe(
+    "wallet",
+    prisma.wallet.findUnique({ where: { userId } }),
+    null,
+  );
+  const balance = Number(wallet?.balance ?? 0);
+
+  // Batch 1: data utama yang terlihat di atas halaman.
+  const [recentTransactions, purchasedAgg, usageAgg, totalRequests, monthlySpendAgg] =
+    await Promise.all([
+      wallet ? safe("transactions", getTransactions(wallet.id, 7), []) : [],
+      wallet
+        ? safe(
+            "purchased",
+            prisma.walletTransaction.aggregate({
+              where: { walletId: wallet.id, type: { in: ["TOPUP", "ADMIN_ADD", "REFUND"] } },
+              _sum: { amount: true },
+            }),
+            null,
+          )
+        : null,
+      safe(
+        "usage",
+        prisma.usageLog.aggregate({
+          where: { userId, status: "success" },
+          _sum: { totalCost: true, totalTokens: true },
+        }),
+        null,
+      ),
+      safe("requests", prisma.usageLog.count({ where: { userId } }), 0),
+      safe(
+        "monthlySpend",
+        prisma.usageLog.aggregate({
+          where: { userId, status: "success", createdAt: { gte: startOfMonth } },
+          _sum: { totalCost: true },
+        }),
+        null,
+      ),
+    ]);
+
+  // Batch 2: statistik sekunder + konten pendukung.
+  const [avgLatencyAgg, sevenDayLogs, apiKeys, availableModels, promoPackages] =
+    await Promise.all([
+      safe(
+        "latency",
+        prisma.apiRequestLog.aggregate({
+          where: { userId, createdAt: { gte: latencySince } },
+          _avg: { responseTime: true },
+          _count: true,
+        }),
+        null,
+      ),
+      safe(
+        "trend",
+        prisma.usageLog.findMany({
+          where: { userId, status: "success", createdAt: { gte: sevenDaysAgo } },
+          select: { totalCost: true, createdAt: true },
+        }),
+        [],
+      ),
+      safe(
+        "apiKeys",
+        prisma.apiKey.findMany({
+          where: { userId, deletedAt: null },
+          orderBy: { createdAt: "desc" },
+          take: 4,
+        }),
+        [],
+      ),
+      safe("models", getAvailableModels(), []),
+      safe("packages", getAllPackages(), []),
+    ]);
 
   const balanceToks = idrToToks(balance);
-  const totalTokens = Number(tokensAgg._sum.totalTokens ?? 0);
-  const monthlySpend = Number(monthlySpendAgg._sum.totalCost ?? 0);
+  const totalTokens = Number(usageAgg?._sum.totalTokens ?? 0);
+  const monthlySpend = Number(monthlySpendAgg?._sum.totalCost ?? 0);
   const monthlySpendToks = idrToToks(monthlySpend);
-  const avgLatency = Math.round(Number(avgLatencyAgg._avg.responseTime ?? 0));
-  const latencySamples = Number(avgLatencyAgg._count ?? 0);
+  const avgLatency = Math.round(Number(avgLatencyAgg?._avg.responseTime ?? 0));
+  const latencySamples = Number(avgLatencyAgg?._count ?? 0);
 
-  const totalPurchased = summary.totalPurchased;
-  const totalUsed = summary.totalUsed;
+  const totalPurchased = Number(purchasedAgg?._sum.amount ?? 0);
+  const totalUsed = Number(usageAgg?._sum.totalCost ?? 0);
   const usagePct =
     totalPurchased > 0 ? Math.min(100, (totalUsed / totalPurchased) * 100) : 0;
 
