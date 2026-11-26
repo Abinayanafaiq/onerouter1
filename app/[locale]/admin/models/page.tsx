@@ -4,10 +4,15 @@ import { ModelEditor } from "./model-editor";
 import { getAllPackageModels } from "@/app/lib/package-models";
 import { PackageModelEditor } from "./package-model-editor";
 import { PackageModelCreator } from "./package-model-creator";
+import { getSafetyIdentifierModels } from "@/app/lib/safety-identifier";
 
 export default async function AdminModelsPage() {
   await requireAdmin();
-  const [models, packageModels] = await Promise.all([getAllModels(), getAllPackageModels()]);
+  const [models, packageModels, safetyIdModels] = await Promise.all([
+    getAllModels(),
+    getAllPackageModels(),
+    getSafetyIdentifierModels(),
+  ]);
 
   return (
     <div className="space-y-4">
@@ -38,6 +43,7 @@ export default async function AdminModelsPage() {
               maintenanceMode: m.maintenanceMode,
               sort: m.sort,
             }}
+            safetyIdentifier={safetyIdModels.has(m.modelId)}
           />
         ))}
       </div>
@@ -66,6 +72,7 @@ export default async function AdminModelsPage() {
               enabled: model.enabled,
               supportsStreaming: model.supportsStreaming,
             }}
+            safetyIdentifier={safetyIdModels.has(model.modelId)}
           />
         ))}
       </div>

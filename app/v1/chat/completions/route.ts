@@ -36,6 +36,7 @@ import {
   MASTER_API_KEY,
 } from "@/app/lib/constants";
 import { resolveBackupUpstreams, isBackupFailoverStatus } from "@/app/lib/backup-routing";
+import { applySafetyIdentifier } from "@/app/lib/safety-identifier";
 import { logFailover } from "@/app/lib/failover-log";
 import {
   getActiveMasterKeyForRequest,
@@ -372,6 +373,11 @@ async function handleChat(request: Request) {
   const strippedFields = stripUnsupportedFields(body);
   if (strippedFields.length > 0) {
     console.log(`[v1/chat] stripped unsupported fields: ${strippedFields.join(", ")}`);
+  }
+  // Reseller attribution: models enabled by the admin carry a per-customer
+  // hash as safety_identifier (must run after stripUnsupportedFields).
+  if (await applySafetyIdentifier(body, apiKey.userId, [resolvedModel.modelId, resolvedModel.masterId])) {
+    console.log(`[v1/chat] safety_identifier set for ${resolvedModel.modelId}`);
   }
 
   // Each backup upstream uses a single dedicated key (no DB rotation), so

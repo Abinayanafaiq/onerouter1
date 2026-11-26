@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SafetyIdentifierToggle } from "./safety-identifier-toggle";
 
 type PackageModelData = {
   id: string;
@@ -12,7 +13,7 @@ type PackageModelData = {
   supportsStreaming: boolean;
 };
 
-export function PackageModelEditor({ model }: { model: PackageModelData }) {
+export function PackageModelEditor({ model, safetyIdentifier = false }: { model: PackageModelData; safetyIdentifier?: boolean }) {
   const [enabled, setEnabled] = useState(model.enabled);
   const [streaming, setStreaming] = useState(model.supportsStreaming);
   const [saving, setSaving] = useState(false);
@@ -72,6 +73,7 @@ export function PackageModelEditor({ model }: { model: PackageModelData }) {
         >
           Streaming: {streaming ? "On" : "Off"}
         </button>
+        <SafetyIdentifierToggle modelId={model.modelId} initialEnabled={safetyIdentifier} />
         {message && <span className="ml-auto text-[10px] text-neutral-500">{message}</span>}
       </div>
     </div>

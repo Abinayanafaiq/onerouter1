@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ALL_PROVIDERS } from "@/app/lib/providers";
+import { SafetyIdentifierToggle } from "./safety-identifier-toggle";
 
 type ModelData = {
   id: string;
@@ -66,7 +67,7 @@ function Field({
 const inputClass =
   "w-full px-2.5 py-1.5 border border-neutral-700 rounded-md bg-neutral-950 text-sm font-mono text-neutral-200";
 
-export function ModelEditor({ model }: { model: ModelData }) {
+export function ModelEditor({ model, safetyIdentifier = false }: { model: ModelData; safetyIdentifier?: boolean }) {
   const router = useRouter();
   const [form, setForm] = useState({
     name: model.name,
@@ -290,6 +291,7 @@ export function ModelEditor({ model }: { model: ModelData }) {
           />
           <span className="text-xs text-neutral-400">Streaming</span>
         </div>
+        <SafetyIdentifierToggle modelId={model.modelId} initialEnabled={safetyIdentifier} />
       </div>
 
       {/* Save button */}

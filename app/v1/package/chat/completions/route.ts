@@ -20,6 +20,7 @@ import {
 } from "@/app/lib/proxy-utils";
 
 import { resolvePackageModel } from "@/app/lib/package-models";
+import { applySafetyIdentifier } from "@/app/lib/safety-identifier";
 import { DsmlStreamFixer, fixDsmlInCompletion, requestHasTools } from "@/app/lib/dsml-tool-calls";
 import { createApiRequestLog } from "@/app/lib/api-request-log";
 import { resolveBackupUpstreams, isBackupFailoverStatus } from "@/app/lib/backup-routing";
@@ -298,6 +299,11 @@ async function handleChat(request: Request) {
   const strippedFields = stripUnsupportedFields(body);
   if (strippedFields.length > 0) {
     console.log(`[${ts()}] [v1/package/chat] buang field tidak didukung: ${strippedFields.join(", ")} key=${apiKey.id}`);
+  }
+  // Reseller attribution: model yang diaktifkan admin mengirim hash pelanggan
+  // sebagai safety_identifier (harus setelah stripUnsupportedFields).
+  if (await applySafetyIdentifier(body, apiKey.userId, [model.modelId, model.upstreamId])) {
+    console.log(`[${ts()}] [v1/package/chat] safety_identifier dipasang model=${model.modelId} user=${apiKey.userId}`);
   }
   const isStream = body.stream === true;
   if (isStream) {

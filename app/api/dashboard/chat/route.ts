@@ -27,6 +27,7 @@ import {
   MASTER_API_KEY,
 } from "@/app/lib/constants";
 import { resolveBackupUpstreams, isBackupFailoverStatus } from "@/app/lib/backup-routing";
+import { applySafetyIdentifier } from "@/app/lib/safety-identifier";
 import { logFailover } from "@/app/lib/failover-log";
 import {
   getActiveMasterKeyForRequest,
@@ -269,6 +270,12 @@ export async function POST(request: Request) {
   const effortMapped = normalizeReasoningEffort(body, [resolvedModel.modelId, resolvedModel.masterId]);
   if (effortMapped) {
     console.log(`[api/dashboard/chat] mapped reasoning_effort ${effortMapped.from} -> ${effortMapped.to} for ${resolvedModel.modelId}`);
+  }
+
+  // Reseller attribution: models enabled by the admin carry a per-customer
+  // hash as safety_identifier; otherwise any client-sent value is dropped.
+  if (await applySafetyIdentifier(body, userId, [resolvedModel.modelId, resolvedModel.masterId])) {
+    console.log(`[api/dashboard/chat] safety_identifier set for ${resolvedModel.modelId}`);
   }
 
   // WORKAROUND: the upstream origin currently crashes (Cloudflare 520) on
