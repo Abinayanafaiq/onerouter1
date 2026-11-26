@@ -11,6 +11,8 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { CheckoutForm } from "./form";
 import { validateRenewalKey } from "@/app/lib/package-renewal";
 import { getSavedWhatsApp } from "@/app/lib/whatsapp-server";
+import { isUncensoredPackage } from "@/app/lib/uncensored";
+import { UncensoredNotice } from "@/app/components/uncensored-notice";
 
 export const metadata: Metadata = {
   title: "Checkout",
@@ -232,6 +234,8 @@ export default async function CheckoutPage({
             </p>
           </div>
         </div>
+
+        {isUncensoredPackage(pkg) && <UncensoredNotice className="mt-6" />}
 
         {/* Payment method */}
         <div className="mt-6">

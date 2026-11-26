@@ -164,6 +164,44 @@ export default async function TermsPage({
               </p>
             </article>
 
+            {/* 5. Kebijakan Model Uncensored */}
+            <article id="uncensored" className="glass scroll-mt-28 rounded-2xl border-red-400/25 p-6 sm:p-8">
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                {t("uncTitle")}
+              </h2>
+              <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">
+                {t("uncIntro")}
+              </p>
+              <p className="mt-4 text-[14px] font-semibold leading-relaxed text-foreground">
+                {t("uncProhibitedLabel")}
+              </p>
+              <ul className="mt-2 space-y-2">
+                {(["uncProhibited1", "uncProhibited2", "uncProhibited3"] as const).map((key) => (
+                  <li key={key} className="flex gap-2.5 text-[14px] leading-relaxed text-muted-foreground">
+                    <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-400" />
+                    {t(key)}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">
+                {t("uncOutside")}
+              </p>
+              <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">
+                {t("uncFlags")}
+              </p>
+              <div className="mt-5 rounded-xl border border-red-400/25 bg-red-400/5 p-4">
+                <p className="text-[13px] font-semibold text-foreground">{t("uncSuspendLabel")}</p>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">{t("uncSuspend")}</p>
+                <p className="mt-2 text-[13px] font-semibold text-red-200">{t("uncSuspendSteps")}</p>
+              </div>
+              <p className="mt-4 text-[14px] leading-relaxed text-muted-foreground">
+                {t("uncPrivacy")}
+              </p>
+              <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">
+                {t("uncAppeal")}
+              </p>
+            </article>
+
             {/* Penutup */}
             <div className="rounded-2xl border border-white/[0.08] p-6 text-[14px] leading-relaxed text-muted-foreground">
               <span className="font-semibold text-foreground">{t("questionsTitle")}</span>{" "}

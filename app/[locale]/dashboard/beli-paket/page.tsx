@@ -4,6 +4,8 @@ import { getLocale, getTranslations } from "next-intl/server";
 import type { PackageDef } from "@/app/lib/packages";
 import PackagePicker from "./package-picker";
 import { PackageBrandIcon } from "@/app/components/package-brand-icon";
+import { UncensoredNotice } from "@/app/components/uncensored-notice";
+import { UNCENSORED_PATTERN } from "@/app/lib/uncensored";
 
 export const dynamic = "force-dynamic";
 
@@ -18,9 +20,8 @@ const modelGroups = [
   { key: "uncensored", label: "Uncensored", background: "bg-red-400/10 border-red-400/20" },
 ] as const;
 
-// Model uncensored dikenali dari modelId atau nama paket; diprioritaskan di atas keluarga brand
-// supaya mis. "deepseek-uncensored" masuk grup Uncensored, bukan DeepSeek.
-const UNCENSORED_PATTERN = /uncensor|abliterat/i;
+// Model uncensored dikenali dari modelId atau nama paket (UNCENSORED_PATTERN); diprioritaskan di
+// atas keluarga brand supaya mis. "deepseek-uncensored" masuk grup Uncensored, bukan DeepSeek.
 
 // Warna aksen per keluarga model untuk garis atas & glow kartu.
 const groupTints: Record<string, string> = {
@@ -111,6 +112,7 @@ export async function PackageCatalog({ promoOnly = false }: { promoOnly?: boolea
                   <p className="text-xs text-muted-foreground">{key === "general" ? t("allModelsDesc") : t("modelGroupDesc", { model: title })}</p>
                 </div>
               </div>
+              {key === "uncensored" && <UncensoredNotice className="mb-5" />}
               <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {grouped.get(key)!.map((pkg) => {
             const soldOut = pkg.stock <= 0;
