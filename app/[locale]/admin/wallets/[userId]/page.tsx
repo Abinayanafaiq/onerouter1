@@ -8,6 +8,7 @@ import { RateLimitForm } from "./rate-limit-form";
 import { WhatsAppForm } from "./whatsapp-form";
 import { DeleteUserForm } from "./delete-user-form";
 import { GrantPackageForm } from "./grant-package-form";
+import { archivedUsageTotals } from "@/app/lib/log-archive";
 
 export default async function AdminWalletDetailPage({
   params,
@@ -32,12 +33,13 @@ export default async function AdminWalletDetailPage({
     _sum: { totalCost: true, inputTokens: true, outputTokens: true },
     _count: true,
   });
+  const archived = await archivedUsageTotals({ userId });
 
   const balance = Number(wallet.balance);
-  const totalSpent = Number(usageAgg._sum.totalCost || 0);
-  const totalInput = usageAgg._sum.inputTokens || 0;
-  const totalOutput = usageAgg._sum.outputTokens || 0;
-  const totalRequests = usageAgg._count || 0;
+  const totalSpent = Number(usageAgg._sum.totalCost || 0) + archived.totalCost;
+  const totalInput = (usageAgg._sum.inputTokens || 0) + archived.inputTokens;
+  const totalOutput = (usageAgg._sum.outputTokens || 0) + archived.outputTokens;
+  const totalRequests = (usageAgg._count || 0) + archived.requests;
 
   // Paket yang bisa diberikan manual ke user. tokenQuota (BigInt) tidak bisa
   // melewati boundary server->client, jadi di-string-kan di sini.

@@ -1,27 +1,39 @@
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
 import { getAllModels } from "@/app/lib/models";
+import { archivedUsageTotals, num } from "@/app/lib/log-archive";
 
 export default async function AdminAnalyticsPage() {
   await requireAdmin();
+  // Ringkasan log lama yang sudah dihapus oleh job retensi ikut dijumlahkan.
+  const archived = await archivedUsageTotals();
+
   // Total requests
-  const totalRequests = await prisma.usageLog.count();
+  const totalRequests = (await prisma.usageLog.count()) + archived.requests;
 
   // Total revenue (sum of totalCost)
   const revenueAgg = await prisma.usageLog.aggregate({
     _sum: { totalCost: true },
   });
-  const totalRevenue = Number(revenueAgg._sum.totalCost || 0);
+  const totalRevenue = Number(revenueAgg._sum.totalCost || 0) + archived.totalCost;
 
   // Total tokens
   const tokenAgg = await prisma.usageLog.aggregate({
     _sum: { inputTokens: true, outputTokens: true },
   });
-  const totalInputTokens = tokenAgg._sum.inputTokens || 0;
-  const totalOutputTokens = tokenAgg._sum.outputTokens || 0;
+  const totalInputTokens = (tokenAgg._sum.inputTokens || 0) + archived.inputTokens;
+  const totalOutputTokens = (tokenAgg._sum.outputTokens || 0) + archived.outputTokens;
 
   // Revenue by model
   const models = await getAllModels();
+  const archivedByModel = new Map(
+    (
+      await prisma.usageLogArchive.groupBy({
+        by: ["modelId"],
+        _sum: { totalCost: true, requests: true },
+      })
+    ).map((g) => [g.modelId, g._sum]),
+  );
   const revenueByModel: { name: string; modelId: string; revenue: number; requests: number }[] = [];
   for (const m of models) {
     const agg = await prisma.usageLog.aggregate({
@@ -29,23 +41,44 @@ export default async function AdminAnalyticsPage() {
       _sum: { totalCost: true },
       _count: true,
     });
+    const a = archivedByModel.get(m.id);
     revenueByModel.push({
       name: m.name,
       modelId: m.modelId,
-      revenue: Number(agg._sum.totalCost || 0),
-      requests: agg._count,
+      revenue: Number(agg._sum.totalCost || 0) + num(a?.totalCost),
+      requests: agg._count + num(a?.requests),
     });
   }
   revenueByModel.sort((a, b) => b.revenue - a.revenue);
 
-  // Top spending users
-  const topUsersRaw = await prisma.usageLog.groupBy({
-    by: ["userId"],
-    _sum: { totalCost: true },
-    _count: true,
-    orderBy: { _sum: { totalCost: "desc" } },
-    take: 10,
-  });
+  // Top spending users (log detail + arsip, digabung sebelum diurutkan)
+  const [liveByUser, archivedByUser] = await Promise.all([
+    prisma.usageLog.groupBy({
+      by: ["userId"],
+      where: { userId: { not: null } },
+      _sum: { totalCost: true },
+      _count: true,
+    }),
+    prisma.usageLogArchive.groupBy({
+      by: ["userId"],
+      where: { userId: { not: "" } },
+      _sum: { totalCost: true, requests: true },
+    }),
+  ]);
+  const spendByUser = new Map<string, { totalCost: number; requests: number }>();
+  for (const g of liveByUser) {
+    if (!g.userId) continue;
+    spendByUser.set(g.userId, { totalCost: Number(g._sum.totalCost || 0), requests: g._count });
+  }
+  for (const g of archivedByUser) {
+    const cur = spendByUser.get(g.userId) ?? { totalCost: 0, requests: 0 };
+    cur.totalCost += num(g._sum.totalCost);
+    cur.requests += num(g._sum.requests);
+    spendByUser.set(g.userId, cur);
+  }
+  const topUsersRaw = Array.from(spendByUser, ([userId, v]) => ({ userId, ...v }))
+    .sort((a, b) => b.totalCost - a.totalCost)
+    .slice(0, 10);
 
   const topUsers: { email: string; totalSpent: number; requests: number }[] = [];
   for (const u of topUsersRaw) {
@@ -57,8 +90,8 @@ export default async function AdminAnalyticsPage() {
     if (user) {
       topUsers.push({
         email: user.email,
-        totalSpent: Number(u._sum.totalCost || 0),
-        requests: u._count,
+        totalSpent: u.totalCost,
+        requests: u.requests,
       });
     }
   }

@@ -188,10 +188,17 @@ export async function getApiRequestLogs(filter: ApiRequestFilter): Promise<ApiRe
 export async function getApiRequestFilterOptions(
   userId: string,
 ): Promise<{ models: string[]; providers: string[] }> {
-  const grouped = await prisma.apiRequestLog.groupBy({
-    by: ["model", "provider"],
-    where: { userId },
-  });
+  const [liveGrouped, archivedGrouped] = await Promise.all([
+    prisma.apiRequestLog.groupBy({
+      by: ["model", "provider"],
+      where: { userId },
+    }),
+    prisma.apiRequestLogArchive.groupBy({
+      by: ["model", "provider"],
+      where: { userId },
+    }),
+  ]);
+  const grouped = [...liveGrouped, ...archivedGrouped];
   const models = new Set<string>();
   const providers = new Set<string>();
   for (const g of grouped) {

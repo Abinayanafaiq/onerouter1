@@ -1,6 +1,7 @@
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
 import { Link } from "@/i18n/navigation";
+import { archivedUsageTotals } from "@/app/lib/log-archive";
 
 export default async function AdminPage() {
   await requireAdmin();
@@ -10,9 +11,10 @@ export default async function AdminPage() {
   const activeKeyCount = await prisma.apiKey.count({ where: { isActive: true } });
 
   // Wallet-based stats
-  const totalRequests = await prisma.usageLog.count();
+  const archived = await archivedUsageTotals();
+  const totalRequests = (await prisma.usageLog.count()) + archived.requests;
   const revenueAgg = await prisma.usageLog.aggregate({ _sum: { totalCost: true } });
-  const totalRevenue = Number(revenueAgg._sum.totalCost || 0);
+  const totalRevenue = Number(revenueAgg._sum.totalCost || 0) + archived.totalCost;
 
   const walletAgg = await prisma.wallet.aggregate({ _sum: { balance: true } });
   const totalWalletBalance = Number(walletAgg._sum.balance || 0);

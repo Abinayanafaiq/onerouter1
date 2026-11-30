@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { Prisma } from "@prisma/client";
 import { idrToToks } from "./constants";
+import { archiveDayFilter, archivedUsageTotals, num } from "./log-archive";
 
 /**
  * Wallet + usage summary for a single user. All monetary values are in IDR
@@ -34,14 +35,17 @@ export async function getWalletSummary(userId: string): Promise<WalletSummary> {
     : null;
   const totalPurchased = Number(purchasedAgg?._sum.amount ?? 0);
 
-  // Total used + request count come from successful usage logs
-  const usageAgg = await prisma.usageLog.aggregate({
-    where: { userId, status: "success" },
-    _sum: { totalCost: true },
-    _count: true,
-  });
-  const totalUsed = Number(usageAgg._sum.totalCost ?? 0);
-  const totalRequests = usageAgg._count;
+  // Total used + request count come from successful usage logs (+ arsip)
+  const [usageAgg, archived] = await Promise.all([
+    prisma.usageLog.aggregate({
+      where: { userId, status: "success" },
+      _sum: { totalCost: true },
+      _count: true,
+    }),
+    archivedUsageTotals({ userId, status: "success" }),
+  ]);
+  const totalUsed = Number(usageAgg._sum.totalCost ?? 0) + archived.totalCost;
+  const totalRequests = usageAgg._count + archived.requests;
 
   const avgCostPerRequest = totalRequests > 0 ? totalUsed / totalRequests : 0;
   const estimatedRemainingRequests =
@@ -59,12 +63,20 @@ export async function getWalletSummary(userId: string): Promise<WalletSummary> {
       })
     : null;
 
-  // Last usage
-  const lastUsage = await prisma.usageLog.findFirst({
-    where: { userId, status: "success" },
-    orderBy: { createdAt: "desc" },
-    select: { createdAt: true },
-  });
+  // Last usage (arsip hanya menyimpan tanggal, dipakai kalau log detail sudah habis)
+  const lastUsage =
+    (await prisma.usageLog.findFirst({
+      where: { userId, status: "success" },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    })) ??
+    (await prisma.usageLogArchive
+      .findFirst({
+        where: { userId, status: "success" },
+        orderBy: { day: "desc" },
+        select: { day: true },
+      })
+      .then((a) => (a ? { createdAt: a.day } : null)));
 
   return {
     balance,
@@ -209,17 +221,63 @@ export async function getUsageByModel(
     if (opts.to) where.createdAt.lte = opts.to;
   }
 
-  const grouped = await prisma.usageLog.groupBy({
-    by: ["model", "provider", "modelId"],
-    where,
-    _sum: {
-      inputTokens: true,
-      outputTokens: true,
-      totalTokens: true,
-      totalCost: true,
-    },
-    _count: true,
-  });
+  const [liveGrouped, archivedGrouped] = await Promise.all([
+    prisma.usageLog.groupBy({
+      by: ["model", "provider", "modelId"],
+      where,
+      _sum: {
+        inputTokens: true,
+        outputTokens: true,
+        totalTokens: true,
+        totalCost: true,
+      },
+      _count: true,
+    }),
+    prisma.usageLogArchive.groupBy({
+      by: ["model", "provider", "modelId"],
+      where: { userId, status: "success", day: archiveDayFilter(opts?.from, opts?.to) },
+      _sum: { requests: true, inputTokens: true, outputTokens: true, totalTokens: true, totalCost: true },
+    }),
+  ]);
+
+  // Gabungkan log detail dengan arsip per (model, provider, modelId).
+  const merged = new Map<
+    string,
+    { model: string; provider: string; modelId: string | null; requests: number; inputTokens: number; outputTokens: number; totalTokens: number; totalCost: number }
+  >();
+  const add = (
+    g: { model: string; provider: string; modelId: string | null },
+    v: { requests: number; inputTokens: number; outputTokens: number; totalTokens: number; totalCost: number },
+  ) => {
+    const modelId = g.modelId || null;
+    const key = `${g.model}|${g.provider}|${modelId ?? ""}`;
+    const cur = merged.get(key) ?? { model: g.model, provider: g.provider, modelId, requests: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, totalCost: 0 };
+    cur.requests += v.requests;
+    cur.inputTokens += v.inputTokens;
+    cur.outputTokens += v.outputTokens;
+    cur.totalTokens += v.totalTokens;
+    cur.totalCost += v.totalCost;
+    merged.set(key, cur);
+  };
+  for (const g of liveGrouped) {
+    add(g, {
+      requests: g._count,
+      inputTokens: g._sum.inputTokens ?? 0,
+      outputTokens: g._sum.outputTokens ?? 0,
+      totalTokens: g._sum.totalTokens ?? 0,
+      totalCost: Number(g._sum.totalCost ?? 0),
+    });
+  }
+  for (const g of archivedGrouped) {
+    add(g, {
+      requests: num(g._sum.requests),
+      inputTokens: num(g._sum.inputTokens),
+      outputTokens: num(g._sum.outputTokens),
+      totalTokens: num(g._sum.totalTokens),
+      totalCost: num(g._sum.totalCost),
+    });
+  }
+  const grouped = Array.from(merged.values());
 
   // Resolve friendly names
   const modelIds = grouped.map((g) => g.modelId).filter((v): v is string => !!v);
@@ -231,22 +289,18 @@ export async function getUsageByModel(
     : [];
   const nameById = new Map(models.map((m) => [m.id, m.name]));
 
-  const rows: ModelUsageRow[] = grouped.map((g) => {
-    const requests = g._count;
-    const totalCost = Number(g._sum.totalCost ?? 0);
-    return {
-      modelId: g.modelId,
-      model: g.model,
-      modelName: (g.modelId && nameById.get(g.modelId)) || g.model,
-      provider: g.provider,
-      requests,
-      inputTokens: g._sum.inputTokens ?? 0,
-      outputTokens: g._sum.outputTokens ?? 0,
-      totalTokens: g._sum.totalTokens ?? 0,
-      totalCost,
-      avgCostPerRequest: requests > 0 ? totalCost / requests : 0,
-    };
-  });
+  const rows: ModelUsageRow[] = grouped.map((g) => ({
+    modelId: g.modelId,
+    model: g.model,
+    modelName: (g.modelId && nameById.get(g.modelId)) || g.model,
+    provider: g.provider,
+    requests: g.requests,
+    inputTokens: g.inputTokens,
+    outputTokens: g.outputTokens,
+    totalTokens: g.totalTokens,
+    totalCost: g.totalCost,
+    avgCostPerRequest: g.requests > 0 ? g.totalCost / g.requests : 0,
+  }));
 
   rows.sort((a, b) => b.totalCost - a.totalCost);
   return rows;
@@ -256,10 +310,17 @@ export async function getUsageByModel(
 export async function getUsageFilterOptions(
   userId: string,
 ): Promise<{ models: { model: string; name: string }[]; providers: string[] }> {
-  const grouped = await prisma.usageLog.groupBy({
-    by: ["model", "modelId", "provider"],
-    where: { userId },
-  });
+  const [liveGrouped, archivedGrouped] = await Promise.all([
+    prisma.usageLog.groupBy({
+      by: ["model", "modelId", "provider"],
+      where: { userId },
+    }),
+    prisma.usageLogArchive.groupBy({
+      by: ["model", "modelId", "provider"],
+      where: { userId },
+    }),
+  ]);
+  const grouped = [...liveGrouped, ...archivedGrouped];
   const modelIds = grouped.map((g) => g.modelId).filter((v): v is string => !!v);
   const models = modelIds.length
     ? await prisma.aIModel.findMany({

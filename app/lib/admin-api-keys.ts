@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import { toApiKeyView } from "./api-keys";
 import type { ApiKeyView } from "./api-keys";
 import { idrToToks } from "./constants";
+import { archivedRequestTotals, archivedRequestTotalsByKey, num } from "./log-archive";
 
 export type AdminApiKeyView = ApiKeyView & {
   userEmail: string;
@@ -168,13 +169,14 @@ export async function getAdminKeyAnalytics(): Promise<AdminKeyAnalytics> {
     disabledKeys,
     expiredKeys,
     agg,
-    successCount,
-    failedCount,
-    avgAgg,
-    topUsersRaw,
-    revenueByKeyRaw,
-    tokenByKeyRaw,
+    liveFailed,
+    liveByUser,
+    liveByKey,
     recentAbuseRaw,
+    archived,
+    archivedFailed,
+    archivedByUser,
+    archivedByKey,
   ] = await Promise.all([
     prisma.apiKey.count(),
     prisma.apiKey.count({ where: { isActive: true, enabled: true } }),
@@ -183,31 +185,20 @@ export async function getAdminKeyAnalytics(): Promise<AdminKeyAnalytics> {
       where: { expiresAt: { lt: new Date() } },
     }),
     prisma.apiRequestLog.aggregate({
-      _sum: { inputTokens: true, outputTokens: true, totalTokens: true, totalCost: true },
+      _sum: { inputTokens: true, outputTokens: true, totalTokens: true, totalCost: true, responseTime: true },
       _count: true,
     }),
-    prisma.apiRequestLog.count({ where: { success: true } }),
     prisma.apiRequestLog.count({ where: { success: false } }),
-    prisma.apiRequestLog.aggregate({ _avg: { responseTime: true } }),
     prisma.apiRequestLog.groupBy({
       by: ["userId"],
+      where: { userId: { not: null } },
       _sum: { totalCost: true, totalTokens: true },
       _count: true,
-      orderBy: { _sum: { totalCost: "desc" } },
-      take: 10,
     }),
     prisma.apiRequestLog.groupBy({
       by: ["apiKeyId"],
-      _sum: { totalCost: true, totalTokens: true },
+      _sum: { inputTokens: true, outputTokens: true, totalTokens: true, totalCost: true },
       _count: true,
-      orderBy: { _sum: { totalCost: "desc" } },
-      take: 10,
-    }),
-    prisma.apiRequestLog.groupBy({
-      by: ["apiKeyId"],
-      _sum: { inputTokens: true, outputTokens: true, totalTokens: true },
-      orderBy: { _sum: { totalTokens: "desc" } },
-      take: 10,
     }),
     prisma.apiRequestLog.findMany({
       where: { success: false },
@@ -219,7 +210,63 @@ export async function getAdminKeyAnalytics(): Promise<AdminKeyAnalytics> {
         },
       },
     }),
+    // Ringkasan log lama yang sudah dihapus oleh job retensi.
+    archivedRequestTotals(),
+    archivedRequestTotals({ success: false }),
+    prisma.apiRequestLogArchive.groupBy({
+      by: ["userId"],
+      where: { userId: { not: "" } },
+      _sum: { totalCost: true, totalTokens: true, requests: true },
+    }),
+    archivedRequestTotalsByKey(),
   ]);
+
+  // Gabungkan log detail + arsip, baru diurutkan dan diambil 10 teratas.
+  const byUser = new Map<string, { requests: number; totalCost: number; totalTokens: number }>();
+  for (const g of liveByUser) {
+    if (!g.userId) continue;
+    byUser.set(g.userId, {
+      requests: g._count,
+      totalCost: Number(g._sum.totalCost ?? 0),
+      totalTokens: g._sum.totalTokens ?? 0,
+    });
+  }
+  for (const g of archivedByUser) {
+    const cur = byUser.get(g.userId) ?? { requests: 0, totalCost: 0, totalTokens: 0 };
+    cur.requests += num(g._sum.requests);
+    cur.totalCost += num(g._sum.totalCost);
+    cur.totalTokens += num(g._sum.totalTokens);
+    byUser.set(g.userId, cur);
+  }
+  const topUsersRaw = Array.from(byUser, ([userId, v]) => ({ userId, ...v }))
+    .sort((a, b) => b.totalCost - a.totalCost)
+    .slice(0, 10);
+
+  const byKey = new Map<
+    string,
+    { requests: number; inputTokens: number; outputTokens: number; totalTokens: number; totalCost: number }
+  >();
+  for (const g of liveByKey) {
+    byKey.set(g.apiKeyId, {
+      requests: g._count,
+      inputTokens: g._sum.inputTokens ?? 0,
+      outputTokens: g._sum.outputTokens ?? 0,
+      totalTokens: g._sum.totalTokens ?? 0,
+      totalCost: Number(g._sum.totalCost ?? 0),
+    });
+  }
+  for (const [apiKeyId, a] of archivedByKey) {
+    const cur = byKey.get(apiKeyId) ?? { requests: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, totalCost: 0 };
+    cur.requests += a.requests;
+    cur.inputTokens += a.inputTokens;
+    cur.outputTokens += a.outputTokens;
+    cur.totalTokens += a.totalTokens;
+    cur.totalCost += a.totalCost;
+    byKey.set(apiKeyId, cur);
+  }
+  const keyRows = Array.from(byKey, ([apiKeyId, v]) => ({ apiKeyId, ...v }));
+  const revenueByKeyRaw = [...keyRows].sort((a, b) => b.totalCost - a.totalCost).slice(0, 10);
+  const tokenByKeyRaw = [...keyRows].sort((a, b) => b.totalTokens - a.totalTokens).slice(0, 10);
 
   // Resolve users for top users
   const userIds = topUsersRaw.map((u) => u.userId).filter((v): v is string => !!v);
@@ -234,9 +281,9 @@ export async function getAdminKeyAnalytics(): Promise<AdminKeyAnalytics> {
     topUsers.push({
       userId: u.userId,
       email: emailById.get(u.userId) ?? "—",
-      requests: u._count,
-      totalCost: Number(u._sum.totalCost ?? 0),
-      totalTokens: u._sum.totalTokens ?? 0,
+      requests: u.requests,
+      totalCost: u.totalCost,
+      totalTokens: u.totalTokens,
       keyCount: await prisma.apiKey.count({ where: { userId: u.userId } }),
     });
   }
@@ -259,9 +306,9 @@ export async function getAdminKeyAnalytics(): Promise<AdminKeyAnalytics> {
       keyId: r.apiKeyId,
       keyName: info?.name || info?.label || "—",
       userEmail: info?.user.email ?? "—",
-      requests: r._count,
-      totalCost: Number(r._sum.totalCost ?? 0),
-      totalTokens: r._sum.totalTokens ?? 0,
+      requests: r.requests,
+      totalCost: r.totalCost,
+      totalTokens: r.totalTokens,
     };
   });
 
@@ -271,9 +318,9 @@ export async function getAdminKeyAnalytics(): Promise<AdminKeyAnalytics> {
       keyId: r.apiKeyId,
       keyName: info?.name || info?.label || "—",
       userEmail: info?.user.email ?? "—",
-      inputTokens: r._sum.inputTokens ?? 0,
-      outputTokens: r._sum.outputTokens ?? 0,
-      totalTokens: r._sum.totalTokens ?? 0,
+      inputTokens: r.inputTokens,
+      outputTokens: r.outputTokens,
+      totalTokens: r.totalTokens,
     };
   });
 
@@ -288,7 +335,8 @@ export async function getAdminKeyAnalytics(): Promise<AdminKeyAnalytics> {
     clientIp: l.clientIp,
   }));
 
-  const totalRequests = agg._count;
+  const totalRequests = agg._count + archived.requests;
+  const responseTimeSum = (agg._sum.responseTime ?? 0) + archived.responseTimeSum;
   return {
     totals: {
       totalKeys,
@@ -296,12 +344,12 @@ export async function getAdminKeyAnalytics(): Promise<AdminKeyAnalytics> {
       disabledKeys,
       expiredKeys,
       totalRequests,
-      totalInputTokens: agg._sum.inputTokens ?? 0,
-      totalOutputTokens: agg._sum.outputTokens ?? 0,
-      totalTokens: agg._sum.totalTokens ?? 0,
-      totalRevenue: Number(agg._sum.totalCost ?? 0),
-      failedRequests: failedCount,
-      avgResponseTime: Math.round(avgAgg._avg.responseTime ?? 0),
+      totalInputTokens: (agg._sum.inputTokens ?? 0) + archived.inputTokens,
+      totalOutputTokens: (agg._sum.outputTokens ?? 0) + archived.outputTokens,
+      totalTokens: (agg._sum.totalTokens ?? 0) + archived.totalTokens,
+      totalRevenue: Number(agg._sum.totalCost ?? 0) + archived.totalCost,
+      failedRequests: liveFailed + archivedFailed.requests,
+      avgResponseTime: totalRequests > 0 ? Math.round(responseTimeSum / totalRequests) : 0,
     },
     topUsers,
     revenueByKey,

@@ -10,6 +10,7 @@ import { ModelCard } from "@/app/components/model-card";
 import { toModelCardData } from "@/app/lib/model-card-data";
 import { RevealKey } from "./reveal-key";
 import { getAllPackages } from "@/app/lib/packages";
+import { num } from "@/app/lib/log-archive";
 
 export const dynamic = "force-dynamic";
 
@@ -149,7 +150,7 @@ export default async function DashboardPage() {
   const balance = Number(wallet?.balance ?? 0);
 
   // Batch 1: data utama yang terlihat di atas halaman.
-  const [recentTransactions, purchasedAgg, usageAgg, totalRequests, monthlySpendAgg] =
+  const [recentTransactions, purchasedAgg, usageAgg, liveRequests, monthlySpendAgg, archivedByStatus] =
     await Promise.all([
       wallet ? safe("transactions", getTransactions(wallet.id, 7), []) : [],
       wallet
@@ -179,7 +180,20 @@ export default async function DashboardPage() {
         }),
         null,
       ),
+      // Ringkasan log lama yang sudah dihapus oleh job retensi.
+      safe(
+        "archive",
+        prisma.usageLogArchive.groupBy({
+          by: ["status"],
+          where: { userId },
+          _sum: { requests: true, totalTokens: true, totalCost: true },
+        }),
+        [],
+      ),
     ]);
+  const archivedSuccess = archivedByStatus.find((g) => g.status === "success")?._sum;
+  const totalRequests =
+    liveRequests + archivedByStatus.reduce((sum, g) => sum + num(g._sum.requests), 0);
 
   // Batch 2: statistik sekunder + konten pendukung.
   const [avgLatencyAgg, sevenDayLogs, apiKeys, availableModels, promoPackages] =
@@ -215,14 +229,14 @@ export default async function DashboardPage() {
     ]);
 
   const balanceToks = idrToToks(balance);
-  const totalTokens = Number(usageAgg?._sum.totalTokens ?? 0);
+  const totalTokens = Number(usageAgg?._sum.totalTokens ?? 0) + num(archivedSuccess?.totalTokens);
   const monthlySpend = Number(monthlySpendAgg?._sum.totalCost ?? 0);
   const monthlySpendToks = idrToToks(monthlySpend);
   const avgLatency = Math.round(Number(avgLatencyAgg?._avg.responseTime ?? 0));
   const latencySamples = Number(avgLatencyAgg?._count ?? 0);
 
   const totalPurchased = Number(purchasedAgg?._sum.amount ?? 0);
-  const totalUsed = Number(usageAgg?._sum.totalCost ?? 0);
+  const totalUsed = Number(usageAgg?._sum.totalCost ?? 0) + num(archivedSuccess?.totalCost);
   const usagePct =
     totalPurchased > 0 ? Math.min(100, (totalUsed / totalPurchased) * 100) : 0;
 

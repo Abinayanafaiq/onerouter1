@@ -198,6 +198,7 @@ model TokenReservation {
   settledAt      DateTime?
 
   @@index([apiKeyId, status, createdAt])
+  @@index([createdAt], type: Brin)
 }
 
 model UsageLog {
@@ -226,6 +227,7 @@ model UsageLog {
   @@index([userId, createdAt])
   @@index([modelId, createdAt])
   @@index([userId, status, createdAt])
+  @@index([createdAt], type: Brin)
 }
 
 model ApiRequestLog {
@@ -308,4 +310,44 @@ model Announcement {
   updatedAt   DateTime @updatedAt
 
   @@index([published, createdAt])
+}
+
+// Ringkasan harian UsageLog yang sudah melewati masa simpan dan dihapus oleh
+// app/lib/log-retention.ts. Total sepanjang masa = UsageLog + tabel ini.
+// String kosong menggantikan NULL supaya bisa jadi bagian primary key.
+model UsageLogArchive {
+  day          DateTime @db.Date
+  userId       String   @default("")
+  modelId      String   @default("")
+  model        String
+  provider     String
+  status       String
+  requests     BigInt   @default(0)
+  inputTokens  BigInt   @default(0)
+  outputTokens BigInt   @default(0)
+  totalTokens  BigInt   @default(0)
+  totalCost    Decimal  @default(0) @db.Decimal(20, 6)
+
+  @@id([day, userId, modelId, model, provider, status])
+  @@index([userId])
+}
+
+// Ringkasan harian ApiRequestLog yang sudah dihapus (lihat UsageLogArchive).
+model ApiRequestLogArchive {
+  day             DateTime @db.Date
+  apiKeyId        String
+  userId          String   @default("")
+  model           String
+  provider        String
+  success         Boolean
+  requests        BigInt   @default(0)
+  inputTokens     BigInt   @default(0)
+  outputTokens    BigInt   @default(0)
+  totalTokens     BigInt   @default(0)
+  totalCost       Decimal  @default(0) @db.Decimal(20, 6)
+  responseTimeSum BigInt   @default(0)
+
+  @@id([day, apiKeyId, userId, model, provider, success])
+  @@index([userId])
+  @@index([apiKeyId])
 }

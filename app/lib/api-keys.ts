@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { generateApiKey, hashKey, maskFromParts, maskKey } from "./apikey";
 import type { Prisma } from "@prisma/client";
+import { archivedRequestTotals, archivedRequestTotalsByKey } from "./log-archive";
 
 /**
  * A safe, serializable representation of an API key for client/UI use.
@@ -294,32 +295,32 @@ export async function getApiKeyStats(userId: string, keyId: string): Promise<Api
   const key = await ownedKey(userId, keyId);
   if (!key) return null;
 
-  const [agg, successCount, failedCount, avgAgg] = await Promise.all([
+  // Log detail + ringkasan log lama yang sudah dihapus oleh job retensi.
+  const [agg, liveSuccess, archived, archivedSuccess] = await Promise.all([
     prisma.apiRequestLog.aggregate({
       where: { apiKeyId: keyId },
-      _sum: { inputTokens: true, outputTokens: true, totalTokens: true, totalCost: true },
+      _sum: { inputTokens: true, outputTokens: true, totalTokens: true, totalCost: true, responseTime: true },
       _count: true,
     }),
     prisma.apiRequestLog.count({ where: { apiKeyId: keyId, success: true } }),
-    prisma.apiRequestLog.count({ where: { apiKeyId: keyId, success: false } }),
-    prisma.apiRequestLog.aggregate({
-      where: { apiKeyId: keyId },
-      _avg: { responseTime: true },
-    }),
+    archivedRequestTotals({ apiKeyId: keyId }),
+    archivedRequestTotals({ apiKeyId: keyId, success: true }),
   ]);
 
-  const totalRequests = agg._count;
+  const totalRequests = agg._count + archived.requests;
+  const successCount = liveSuccess + archivedSuccess.requests;
+  const responseTimeSum = (agg._sum.responseTime ?? 0) + archived.responseTimeSum;
   return {
     keyId,
     totalRequests,
-    totalInputTokens: agg._sum.inputTokens ?? 0,
-    totalOutputTokens: agg._sum.outputTokens ?? 0,
-    totalTokens: agg._sum.totalTokens ?? 0,
-    totalCost: Number(agg._sum.totalCost ?? 0),
+    totalInputTokens: (agg._sum.inputTokens ?? 0) + archived.inputTokens,
+    totalOutputTokens: (agg._sum.outputTokens ?? 0) + archived.outputTokens,
+    totalTokens: (agg._sum.totalTokens ?? 0) + archived.totalTokens,
+    totalCost: Number(agg._sum.totalCost ?? 0) + archived.totalCost,
     successCount,
-    failedCount,
+    failedCount: totalRequests - successCount,
     successRate: totalRequests > 0 ? (successCount / totalRequests) * 100 : 0,
-    avgResponseTime: Math.round(avgAgg._avg.responseTime ?? 0),
+    avgResponseTime: totalRequests > 0 ? Math.round(responseTimeSum / totalRequests) : 0,
     lastUsedAt: key.lastUsedAt ? key.lastUsedAt.toISOString() : null,
   };
 }
@@ -340,11 +341,11 @@ export async function getAllApiKeyStats(
     return { stats: {}, remainingBalance: Number(wallet?.balance ?? 0) };
   }
 
-  const [grouped, successGrouped, avgGrouped] = await Promise.all([
+  const [grouped, successGrouped, archivedById] = await Promise.all([
     prisma.apiRequestLog.groupBy({
       by: ["apiKeyId"],
       where: { apiKeyId: { in: keyIds } },
-      _sum: { inputTokens: true, outputTokens: true, totalTokens: true, totalCost: true },
+      _sum: { inputTokens: true, outputTokens: true, totalTokens: true, totalCost: true, responseTime: true },
       _count: true,
     }),
     prisma.apiRequestLog.groupBy({
@@ -352,15 +353,11 @@ export async function getAllApiKeyStats(
       where: { apiKeyId: { in: keyIds }, success: true },
       _count: true,
     }),
-    prisma.apiRequestLog.groupBy({
-      by: ["apiKeyId"],
-      where: { apiKeyId: { in: keyIds } },
-      _avg: { responseTime: true },
-    }),
+    archivedRequestTotalsByKey({ apiKeyId: { in: keyIds } }),
   ]);
 
   const successById = new Map(successGrouped.map((g) => [g.apiKeyId, g._count]));
-  const avgById = new Map(avgGrouped.map((g) => [g.apiKeyId, g._avg.responseTime ?? 0]));
+  const liveById = new Map(grouped.map((g) => [g.apiKeyId, g]));
 
   const stats: Record<string, ApiKeyStats> = {};
   for (const id of keyIds) {
@@ -379,21 +376,25 @@ export async function getAllApiKeyStats(
     };
   }
 
-  for (const g of grouped) {
-    const total = g._count;
-    const success = successById.get(g.apiKeyId) ?? 0;
-    stats[g.apiKeyId] = {
-      keyId: g.apiKeyId,
+  for (const id of keyIds) {
+    const g = liveById.get(id);
+    const a = archivedById.get(id);
+    if (!g && !a) continue;
+    const total = (g?._count ?? 0) + (a?.requests ?? 0);
+    const success = (successById.get(id) ?? 0) + (a?.successCount ?? 0);
+    const responseTimeSum = (g?._sum.responseTime ?? 0) + (a?.responseTimeSum ?? 0);
+    stats[id] = {
+      keyId: id,
       totalRequests: total,
-      totalInputTokens: g._sum.inputTokens ?? 0,
-      totalOutputTokens: g._sum.outputTokens ?? 0,
-      totalTokens: g._sum.totalTokens ?? 0,
-      totalCost: Number(g._sum.totalCost ?? 0),
+      totalInputTokens: (g?._sum.inputTokens ?? 0) + (a?.inputTokens ?? 0),
+      totalOutputTokens: (g?._sum.outputTokens ?? 0) + (a?.outputTokens ?? 0),
+      totalTokens: (g?._sum.totalTokens ?? 0) + (a?.totalTokens ?? 0),
+      totalCost: Number(g?._sum.totalCost ?? 0) + (a?.totalCost ?? 0),
       successCount: success,
       failedCount: total - success,
       successRate: total > 0 ? (success / total) * 100 : 0,
-      avgResponseTime: Math.round(avgById.get(g.apiKeyId) ?? 0),
-      lastUsedAt: lastUsedById.get(g.apiKeyId)?.toISOString() ?? null,
+      avgResponseTime: total > 0 ? Math.round(responseTimeSum / total) : 0,
+      lastUsedAt: lastUsedById.get(id)?.toISOString() ?? null,
     };
   }
 
