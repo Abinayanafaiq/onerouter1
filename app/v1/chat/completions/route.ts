@@ -31,7 +31,8 @@ import {
   type RequestMeta,
 } from "@/app/lib/proxy-utils";
 import { checkKeyAndUserRateLimit } from "@/app/lib/rate-limit";
-import { trackLiveRequest } from "@/app/lib/live-metrics";
+import { trackLiveRequest, type LiveRequestContext } from "@/app/lib/live-metrics";
+import { acquireUserConcurrencySlot } from "@/app/lib/user-concurrency";
 import {
   MASTER_API_URL,
   MASTER_API_KEY,
@@ -67,10 +68,10 @@ export async function OPTIONS() {
 
 export function POST(request: Request) {
   // Concurrent/RPM live untuk dashboard admin (in-memory, tanpa DB).
-  return trackLiveRequest(() => handlePost(request));
+  return trackLiveRequest((live) => handlePost(request, live));
 }
 
-async function handlePost(request: Request) {
+async function handlePost(request: Request, live: LiveRequestContext) {
   // Peek at the body only to learn whether the client wants SSE; handleChat
   // parses it again. Slow non-stream requests get keep-alive newlines so
   // reverse proxies (nginx/Cloudflare) don't time them out.
@@ -79,12 +80,12 @@ async function handlePost(request: Request) {
     .json()
     .then((b: unknown) => (b as { stream?: unknown } | null)?.stream === true)
     .catch(() => false);
-  const work = handleChat(request);
+  const work = handleChat(request, live);
   if (wantsStream) return work;
   return withNonStreamKeepAlive(work, corsHeaders(), "[v1/chat]");
 }
 
-async function handleChat(request: Request) {
+async function handleChat(request: Request, live: LiveRequestContext) {
   const startedAt = Date.now();
   const clientIp = getClientIp(request.headers);
   const userAgent = request.headers.get("user-agent");
@@ -113,6 +114,25 @@ async function handleChat(request: Request) {
       403,
       "invalid_api_key_mode",
       "package_endpoint_required",
+    );
+  }
+
+  // 1b. Batas request berjalan bersamaan per user (diatur di /admin/settings).
+  // Dicek sebelum rate limit supaya request yang ditolak di sini tidak
+  // memakan kuota RPM. Slot dilepas otomatis saat respons selesai.
+  const slot = await acquireUserConcurrencySlot(apiKey.userId, live);
+  if (!slot.ok) {
+    console.log(`[v1/chat] concurrency limited user=${apiKey.userId} active=${slot.active} limit=${slot.limit}`);
+    return Response.json(
+      {
+        error: {
+          message: `Too many concurrent requests. Max ${slot.limit} requests can run at the same time per account; wait for one to finish and retry.`,
+          type: "rate_limit_error",
+          param: null,
+          code: "concurrency_limit_exceeded",
+        },
+      },
+      { status: 429, headers: { "Retry-After": "1", ...corsHeaders() } },
     );
   }
 

@@ -31,7 +31,8 @@ import {
   settlePackageTokens,
 } from "@/app/lib/package-billing";
 
-import { trackLiveRequest } from "@/app/lib/live-metrics";
+import { trackLiveRequest, type LiveRequestContext } from "@/app/lib/live-metrics";
+import { acquireUserConcurrencySlot } from "@/app/lib/user-concurrency";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -111,10 +112,10 @@ export async function OPTIONS() {
 
 export function POST(request: Request) {
   // Concurrent/RPM live untuk dashboard admin (in-memory, tanpa DB).
-  return trackLiveRequest(() => handlePost(request));
+  return trackLiveRequest((live) => handlePost(request, live));
 }
 
-async function handlePost(request: Request) {
+async function handlePost(request: Request, live: LiveRequestContext) {
   // Body hanya diintip untuk tahu client minta SSE atau tidak; handleChat
   // mem-parse ulang. Request non-stream yang lambat dikirimi newline keep-alive
   // supaya tidak diputus reverse proxy (nginx/Cloudflare).
@@ -123,12 +124,12 @@ async function handlePost(request: Request) {
     .json()
     .then((b: unknown) => (b as { stream?: unknown } | null)?.stream === true)
     .catch(() => false);
-  const work = handleChat(request);
+  const work = handleChat(request, live);
   if (wantsStream) return work;
   return withNonStreamKeepAlive(work, corsHeaders(), `[${ts()}] [v1/package/chat]`);
 }
 
-async function handleChat(request: Request) {
+async function handleChat(request: Request, live: LiveRequestContext) {
   const startedAt = Date.now();
   const clientIp = getClientIp(request.headers);
   const userAgent = request.headers.get("user-agent");
@@ -153,6 +154,24 @@ async function handleChat(request: Request) {
   if (!PACKAGE_UPSTREAM_API_KEY) {
     console.error(`[${ts()}] [v1/package/chat] PACKAGE_UPSTREAM_API_KEY belum diset di env`);
     return apiError("Upstream paket belum dikonfigurasi.", 503, "configuration_error", "package_upstream_unavailable");
+  }
+
+  // Batas request berjalan bersamaan per user (diatur di /admin/settings).
+  // Dicek sebelum rate limit supaya penolakan di sini tidak memakan kuota RPM.
+  const slot = await acquireUserConcurrencySlot(apiKey.userId, live);
+  if (!slot.ok) {
+    console.warn(`[${ts()}] [v1/package/chat] concurrency limited key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId}) active=${slot.active} limit=${slot.limit}`);
+    return Response.json(
+      {
+        error: {
+          message: `Terlalu banyak request bersamaan. Maksimal ${slot.limit} request berjalan bersamaan per akun; tunggu salah satu selesai lalu coba lagi.`,
+          type: "rate_limit_error",
+          param: null,
+          code: "concurrency_limit_exceeded",
+        },
+      },
+      { status: 429, headers: { ...corsHeaders(), "Retry-After": "1" } },
+    );
   }
 
   const limit = checkKeyAndUserRateLimit(apiKey.id, apiKey.rateLimit, apiKey.userId, apiKey.user.rateLimit);

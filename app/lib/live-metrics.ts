@@ -92,22 +92,50 @@ export function recordLiveTokens(inputTokens: number, outputTokens: number) {
  * terkirim, error, atau dibatalkan client (penting untuk respons streaming
  * yang dikembalikan jauh sebelum streamnya selesai).
  */
-export async function trackLiveRequest(handler: () => Promise<Response>): Promise<Response> {
+export type LiveRequestContext = {
+  /** Daftarkan cleanup yang dijalankan saat request benar-benar selesai. */
+  onDone(fn: () => void): void;
+};
+
+export async function trackLiveRequest(
+  handler: (live: LiveRequestContext) => Promise<Response>,
+): Promise<Response> {
   const s = state();
   s.inFlight++;
   if (s.inFlight > s.peakInFlight) s.peakInFlight = s.inFlight;
   ringAdd(s.requests, 1);
 
   let released = false;
+  const cleanups: Array<() => void> = [];
   const release = () => {
     if (released) return;
     released = true;
     s.inFlight = Math.max(0, s.inFlight - 1);
+    for (const fn of cleanups) {
+      try {
+        fn();
+      } catch (e) {
+        console.error("[live-metrics] cleanup error:", e);
+      }
+    }
+  };
+  const live: LiveRequestContext = {
+    onDone(fn) {
+      if (released) {
+        try {
+          fn();
+        } catch (e) {
+          console.error("[live-metrics] cleanup error:", e);
+        }
+      } else {
+        cleanups.push(fn);
+      }
+    },
   };
 
   let response: Response;
   try {
-    response = await handler();
+    response = await handler(live);
   } catch (e) {
     release();
     throw e;

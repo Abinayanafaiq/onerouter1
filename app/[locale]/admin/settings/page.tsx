@@ -22,10 +22,12 @@ import { BackupRoutingForm } from "./backup-routing-form";
 import { ExtraUpstreamsForm } from "./extra-upstreams-form";
 import { UpstreamPriorityForm } from "./upstream-priority-form";
 import { prisma } from "@/app/lib/prisma";
+import { getUserConcurrencyLimit, MAX_USER_CONCURRENCY_LIMIT } from "@/app/lib/user-concurrency";
+import { UserConcurrencyForm } from "./user-concurrency-form";
 
 export default async function AdminSettingsPage() {
   await requireAdmin();
-  const [settings, bscSettings, telegramUrl, admin2FA, favicon, blockedDomains, backupRouting, backupUrl, extraUpstreams, upstreamPriority] = await Promise.all([
+  const [settings, bscSettings, telegramUrl, admin2FA, favicon, blockedDomains, backupRouting, backupUrl, extraUpstreams, upstreamPriority, userConcurrencyLimit] = await Promise.all([
     getSumopodSettings(),
     getBscSettings(),
     getTelegramGroupUrl(),
@@ -36,6 +38,7 @@ export default async function AdminSettingsPage() {
     getBackupUpstreamUrl(),
     getExtraUpstreams(),
     getUpstreamPriority(),
+    getUserConcurrencyLimit(),
   ]);
   const maskedApiKey = settings.apiKey
     ? `${settings.apiKey.slice(0, 4)}${"*".repeat(Math.max(0, settings.apiKey.length - 8))}${settings.apiKey.slice(-4)}`
@@ -49,6 +52,7 @@ export default async function AdminSettingsPage() {
           Konfigurasi payment gateway & integrasi
         </p>
       </div>
+      <UserConcurrencyForm initialLimit={userConcurrencyLimit} max={MAX_USER_CONCURRENCY_LIMIT} />
       <FaviconUploader currentImage={favicon?.value ?? null} />
       <Admin2FAForm
         initial={{

@@ -1,5 +1,6 @@
 import { auth } from "@/app/lib/auth";
-import { trackLiveRequest } from "@/app/lib/live-metrics";
+import { trackLiveRequest, type LiveRequestContext } from "@/app/lib/live-metrics";
+import { acquireUserConcurrencySlot } from "@/app/lib/user-concurrency";
 import { prisma } from "@/app/lib/prisma";
 import {
   resolveMasterModel,
@@ -63,10 +64,10 @@ export async function OPTIONS() {
  */
 export function POST(request: Request) {
   // Concurrent/RPM live untuk dashboard admin (in-memory, tanpa DB).
-  return trackLiveRequest(() => handlePost(request));
+  return trackLiveRequest((live) => handlePost(request, live));
 }
 
-async function handlePost(request: Request) {
+async function handlePost(request: Request, live: LiveRequestContext) {
   const startedAt = Date.now();
   const clientIp = getClientIp(request.headers);
   const userAgent = request.headers.get("user-agent");
@@ -85,6 +86,17 @@ async function handlePost(request: Request) {
   const userId = (session?.user as { id?: string })?.id;
   if (!userId) {
     return errorResponse("Unauthorized", 401, "authentication_error");
+  }
+
+  // Batas request berjalan bersamaan per user (sama dengan /v1, diatur admin).
+  const slot = await acquireUserConcurrencySlot(userId, live);
+  if (!slot.ok) {
+    return errorResponse(
+      `Terlalu banyak request bersamaan. Maksimal ${slot.limit} request berjalan bersamaan per akun; tunggu salah satu selesai lalu coba lagi.`,
+      429,
+      "rate_limit_error",
+      "concurrency_limit_exceeded",
+    );
   }
 
   // 2. Find the user's active API key (server-side key selection)
