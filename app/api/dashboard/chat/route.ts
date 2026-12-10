@@ -1,4 +1,5 @@
 import { auth } from "@/app/lib/auth";
+import { trackLiveRequest } from "@/app/lib/live-metrics";
 import { prisma } from "@/app/lib/prisma";
 import {
   resolveMasterModel,
@@ -60,7 +61,12 @@ export async function OPTIONS() {
  * upstream. This means the browser never needs the plaintext key — user-
  * generated keys (which store only a hash) work here.
  */
-export async function POST(request: Request) {
+export function POST(request: Request) {
+  // Concurrent/RPM live untuk dashboard admin (in-memory, tanpa DB).
+  return trackLiveRequest(() => handlePost(request));
+}
+
+async function handlePost(request: Request) {
   const startedAt = Date.now();
   const clientIp = getClientIp(request.headers);
   const userAgent = request.headers.get("user-agent");

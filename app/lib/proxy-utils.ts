@@ -15,6 +15,7 @@ import {
   type SettleResult,
 } from "./wallet";
 import { createApiRequestLog } from "./api-request-log";
+import { recordLiveTokens } from "./live-metrics";
 
 export type { RequestMeta, ReserveResult, SettleResult };
 export { logNonBilledUsage, reserveCredits, settleUsage, releaseReservation };
@@ -507,6 +508,8 @@ export async function settleReservation(params: {
   if (!result.ok) {
     return { ok: false, error: result.error };
   }
+
+  recordLiveTokens(inputTokens, outputTokens);
 
   const billing: BillingInfo = {
     inputTokens,

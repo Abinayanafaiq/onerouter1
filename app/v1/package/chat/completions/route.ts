@@ -31,6 +31,8 @@ import {
   settlePackageTokens,
 } from "@/app/lib/package-billing";
 
+import { trackLiveRequest } from "@/app/lib/live-metrics";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -107,7 +109,12 @@ export async function OPTIONS() {
   return new Response(null, { status: 204, headers: corsHeaders() });
 }
 
-export async function POST(request: Request) {
+export function POST(request: Request) {
+  // Concurrent/RPM live untuk dashboard admin (in-memory, tanpa DB).
+  return trackLiveRequest(() => handlePost(request));
+}
+
+async function handlePost(request: Request) {
   // Body hanya diintip untuk tahu client minta SSE atau tidak; handleChat
   // mem-parse ulang. Request non-stream yang lambat dikirimi newline keep-alive
   // supaya tidak diputus reverse proxy (nginx/Cloudflare).

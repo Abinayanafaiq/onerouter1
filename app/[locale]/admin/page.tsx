@@ -2,6 +2,8 @@ import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
 import { Link } from "@/i18n/navigation";
 import { archivedUsageTotals } from "@/app/lib/log-archive";
+import { getLiveMetrics } from "@/app/lib/live-metrics";
+import LiveMetricsPanel from "./live-metrics-panel";
 
 export default async function AdminPage() {
   await requireAdmin();
@@ -46,6 +48,9 @@ export default async function AdminPage() {
         <h1 className="text-xl font-bold text-neutral-100">Dashboard</h1>
         <p className="text-xs text-neutral-500 mt-0.5">Ringkasan operasional</p>
       </div>
+
+      {/* Live traffic (in-memory, auto-refresh) */}
+      <LiveMetricsPanel initial={getLiveMetrics()} />
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

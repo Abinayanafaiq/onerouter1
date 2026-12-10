@@ -31,6 +31,7 @@ import {
   type RequestMeta,
 } from "@/app/lib/proxy-utils";
 import { checkKeyAndUserRateLimit } from "@/app/lib/rate-limit";
+import { trackLiveRequest } from "@/app/lib/live-metrics";
 import {
   MASTER_API_URL,
   MASTER_API_KEY,
@@ -64,7 +65,12 @@ export async function OPTIONS() {
   return new Response(null, { status: 204, headers: corsHeaders() });
 }
 
-export async function POST(request: Request) {
+export function POST(request: Request) {
+  // Concurrent/RPM live untuk dashboard admin (in-memory, tanpa DB).
+  return trackLiveRequest(() => handlePost(request));
+}
+
+async function handlePost(request: Request) {
   // Peek at the body only to learn whether the client wants SSE; handleChat
   // parses it again. Slow non-stream requests get keep-alive newlines so
   // reverse proxies (nginx/Cloudflare) don't time them out.

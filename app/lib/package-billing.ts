@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "./prisma";
 import type { RequestMeta } from "./wallet";
+import { recordLiveTokens } from "./live-metrics";
 
 type PackageBillableModel = {
   modelId: string;
@@ -114,6 +115,7 @@ export async function settlePackageTokens(params: {
     return { ok: false, error: error instanceof Error ? error.message : "Settlement gagal" };
   }
   const remaining = key.tokenQuota - key.tokenUsed;
+  recordLiveTokens(inputTokens, outputTokens);
 
   // Usage/audit logs are written after the quota is settled and outside any
   // lock: a log failure must not undo or block the billing itself.
