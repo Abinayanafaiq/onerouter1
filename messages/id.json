@@ -381,6 +381,15 @@
     "errorRateLimit": "Terlalu banyak percobaan. Coba lagi dalam {seconds} detik.",
     "errorUnauthorized": "Sesi sudah berakhir. Silakan login ulang."
   },
+  "BuyPlan": {
+    "title": "Beli Plan",
+    "subtitle": "Langganan plan bulanan untuk akses AI tanpa ribet.",
+    "badge": "Coming Soon",
+    "comingSoon": "Segera hadir",
+    "description": "Fitur Beli Plan sedang kami siapkan. Sementara itu, kamu tetap bisa membeli paket token yang tersedia.",
+    "ctaPackages": "Lihat Paket",
+    "ctaAnnouncements": "Cek Pengumuman"
+  },
   "Dashboard": {
     "overview": "Overview",
     "announcements": "Pengumuman",
@@ -390,6 +399,8 @@
     "usage": "Usage",
     "buyPackage": "Beli Paket",
     "promoPackages": "Paket Promo",
+    "buyPlan": "Beli Plan",
+    "soonBadge": "Soon",
     "packages": "Paket Saya",
     "billing": "Billing",
     "documentation": "Documentation",

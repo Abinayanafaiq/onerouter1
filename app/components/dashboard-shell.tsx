@@ -96,6 +96,15 @@ const NAV_MAIN_DEFS = [
     ),
   },
   {
+    key: "buyPlan" as const,
+    href: "/dashboard/beli-plan",
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" className="h-[18px] w-[18px]">
+        <path d="m12 3 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8-4.3-4.1 5.9-.9L12 3Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
     key: "packages" as const,
     href: "/dashboard/packages",
     icon: (
@@ -226,6 +235,7 @@ export function DashboardShell({
     href: d.href,
     icon: d.icon,
     unread: d.key === "announcements" ? unreadAnnouncements : undefined,
+    badge: d.key === "buyPlan" ? t("soonBadge") : undefined,
   }));
   const navSecondary: NavItem[] = NAV_SECONDARY_DEFS.map((d) => ({
     label: t(d.key),

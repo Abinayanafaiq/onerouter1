@@ -381,6 +381,15 @@
     "errorRateLimit": "Too many attempts. Try again in {seconds} seconds.",
     "errorUnauthorized": "Your session has expired. Please sign in again."
   },
+  "BuyPlan": {
+    "title": "Buy Plan",
+    "subtitle": "Monthly plans for hassle-free AI access.",
+    "badge": "Coming Soon",
+    "comingSoon": "Coming soon",
+    "description": "We're getting Buy Plan ready. In the meantime, you can still buy the available token packages.",
+    "ctaPackages": "View Packages",
+    "ctaAnnouncements": "Check Announcements"
+  },
   "Dashboard": {
     "overview": "Overview",
     "announcements": "Announcements",
@@ -390,6 +399,8 @@
     "usage": "Usage",
     "buyPackage": "Buy Package",
     "promoPackages": "Promo Packages",
+    "buyPlan": "Buy Plan",
+    "soonBadge": "Soon",
     "packages": "My Packages",
     "billing": "Billing",
     "documentation": "Documentation",
