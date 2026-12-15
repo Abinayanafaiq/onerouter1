@@ -6,6 +6,7 @@ import { Link } from "@/i18n/navigation";
 import { TOKS_LABEL, idrToToks } from "@/app/lib/constants";
 import type { UsageLogRow as LogRow } from "@/app/lib/usage-stats";
 import { WALLET_REFRESH_EVENT } from "@/app/components/credit-badge";
+import { CacheHit, cacheRate } from "@/app/components/cache-hit";
 
 type Summary = {
   balance: number;
@@ -47,14 +48,6 @@ function toks(idr: number, locale: string, max = 4): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: max,
   });
-}
-
-function cacheRate(row: LogRow, locale: string) {
-  if (!row.inputTokens) return "—";
-  const ratio = row.cachedInputTokens / row.inputTokens;
-  if (ratio > 0 && ratio < 0.001) return "<0.1%".replace(".", locale === "id" ? "," : ".");
-  if (ratio < 1 && ratio > 0.999) return ">99.9%".replace(".", locale === "id" ? "," : ".");
-  return ratio.toLocaleString(locale, { style: "percent", maximumFractionDigits: 1 });
 }
 
 function fmtDateTime(iso: string, locale: string): string {
@@ -455,10 +448,7 @@ export function UsageAnalytics({
                     <td className="px-3 py-2 text-xs text-muted-foreground">{l.provider}</td>
                     <td className="px-3 py-2 text-right font-mono text-xs">{l.inputTokens.toLocaleString(locale)}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs">
-                      <span className={l.cachedInputTokens > 0 ? "text-emerald-400" : "text-muted-foreground"}>
-                        {l.cachedInputTokens.toLocaleString(locale)}
-                      </span>
-                      <span className="ml-2 text-[11px] text-muted-foreground">{cacheRate(l, locale)}</span>
+                      <CacheHit row={l} locale={locale} />
                     </td>
                     <td className="px-3 py-2 text-right font-mono text-xs">{l.outputTokens.toLocaleString(locale)}</td>
                     <td className="px-3 py-2 text-right font-mono text-xs">{l.totalTokens.toLocaleString(locale)}</td>

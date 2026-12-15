@@ -1,6 +1,7 @@
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
 import { Link } from "@/i18n/navigation";
+import { CacheHit } from "@/app/components/cache-hit";
 
 export const dynamic = "force-dynamic";
 
@@ -143,22 +144,29 @@ export default async function AdminActivityPage() {
 
       {/* Recent API Hits */}
       <div>
-        <h2 className="text-sm font-semibold text-neutral-300 uppercase tracking-wide mb-3">
+        <h2 className="text-sm font-semibold text-neutral-300 uppercase tracking-wide">
           Hit API Terbaru
         </h2>
+        <p className="mb-3 mt-1 text-xs text-neutral-400">
+          Cache input sudah termasuk dalam input. Persentase dihitung dari total input tiap request.
+          Angka 0 juga bisa berarti penyedia tidak melaporkan cache.
+        </p>
         {recentRequests.length === 0 ? (
           <div className="border border-neutral-800 rounded-lg p-6 text-center text-neutral-500 text-sm">
             Belum ada request API
           </div>
         ) : (
-          <div className="border border-neutral-800 rounded-lg overflow-hidden bg-neutral-900 overflow-x-auto">
-            <table className="w-full text-sm min-w-[760px]">
+          <div className="border border-neutral-800 rounded-lg bg-neutral-900 overflow-x-auto">
+            <table className="w-full text-sm min-w-[960px]">
               <thead className="bg-neutral-900 border-b border-neutral-800">
                 <tr>
                   <th className="text-left px-3 py-2.5 font-medium text-neutral-500 text-xs">User</th>
                   <th className="text-left px-3 py-2.5 font-medium text-neutral-500 text-xs">Model</th>
                   <th className="text-left px-3 py-2.5 font-medium text-neutral-500 text-xs">Provider</th>
-                  <th className="text-right px-3 py-2.5 font-medium text-neutral-500 text-xs">Token</th>
+                  <th className="text-right px-2 py-2.5 font-medium text-neutral-500 text-xs">Input</th>
+                  <th className="text-right px-2 py-2.5 font-medium text-neutral-500 text-xs whitespace-nowrap">Cache input</th>
+                  <th className="text-right px-2 py-2.5 font-medium text-neutral-500 text-xs">Output</th>
+                  <th className="text-right px-2 py-2.5 font-medium text-neutral-500 text-xs">Total</th>
                   <th className="text-right px-3 py-2.5 font-medium text-neutral-500 text-xs">Biaya</th>
                   <th className="text-right px-3 py-2.5 font-medium text-neutral-500 text-xs">Waktu</th>
                   <th className="text-center px-3 py-2.5 font-medium text-neutral-500 text-xs">Status</th>
@@ -173,7 +181,16 @@ export default async function AdminActivityPage() {
                       <code className="text-xs text-neutral-200">{r.model}</code>
                     </td>
                     <td className="px-3 py-2.5 text-neutral-400 text-xs">{r.provider}</td>
-                    <td className="px-3 py-2.5 text-right font-mono text-xs text-neutral-300">
+                    <td className="px-2 py-2.5 text-right font-mono text-xs text-neutral-300">
+                      {r.inputTokens.toLocaleString("id-ID")}
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-2.5 text-right font-mono text-xs">
+                      <CacheHit row={r} locale="id-ID" />
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-xs text-neutral-300">
+                      {r.outputTokens.toLocaleString("id-ID")}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-xs text-neutral-300">
                       {r.totalTokens.toLocaleString("id-ID")}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono text-xs text-neutral-300">
