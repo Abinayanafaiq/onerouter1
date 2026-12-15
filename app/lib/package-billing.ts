@@ -66,12 +66,15 @@ export async function settlePackageTokens(params: {
   apiKeyId: string;
   userId: string;
   resolvedModel: PackageBillableModel;
+  cachedInputTokens: number;
   inputTokens: number;
   outputTokens: number;
   requestMeta: RequestMeta;
 }): Promise<{ ok: true; usage: PackageUsage } | { ok: false; error: string }> {
   const inputTokens = Math.max(0, Math.floor(params.inputTokens));
   const outputTokens = Math.max(0, Math.floor(params.outputTokens));
+  // Cache hits are already part of the input quota. Only record the breakdown.
+  const cachedInputTokens = Math.min(inputTokens, params.cachedInputTokens);
   const totalTokens = inputTokens + outputTokens;
 
   const actual = BigInt(totalTokens);
@@ -131,6 +134,7 @@ export async function settlePackageTokens(params: {
           promptTokens: inputTokens,
           completionTokens: outputTokens,
           inputTokens,
+          cachedInputTokens,
           outputTokens,
           totalTokens,
           totalCost: 0,
@@ -146,6 +150,7 @@ export async function settlePackageTokens(params: {
           endpoint: params.requestMeta.endpoint,
           method: params.requestMeta.method,
           inputTokens,
+          cachedInputTokens,
           outputTokens,
           totalTokens,
           totalCost: 0,

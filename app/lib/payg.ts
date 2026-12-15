@@ -10,10 +10,13 @@ function tokenCount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
+export function reportedCacheTokens(usage: UpstreamUsage): number | undefined {
+  return tokenCount(usage.prompt_tokens_details?.cached_tokens)
+    ?? tokenCount(usage.prompt_cache_hit_tokens);
+}
+
 export function mergeUsage(previous: UpstreamUsage, usage: UpstreamUsage): UpstreamUsage {
-  const cached = tokenCount(usage.prompt_tokens_details?.cached_tokens)
-    ?? tokenCount(usage.prompt_cache_hit_tokens)
-    ?? previous.prompt_tokens_details?.cached_tokens;
+  const cached = reportedCacheTokens(usage) ?? previous.prompt_tokens_details?.cached_tokens;
   return {
     prompt_tokens: tokenCount(usage.prompt_tokens) ?? previous.prompt_tokens,
     completion_tokens: tokenCount(usage.completion_tokens) ?? previous.completion_tokens,

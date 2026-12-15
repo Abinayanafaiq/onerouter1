@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calculateCost, mergeUsage } from "../app/lib/payg.ts";
+import { calculateCost, mergeUsage, reportedCacheTokens } from "../app/lib/payg.ts";
 import { toModelCardData } from "../app/lib/model-card-data.ts";
 
 const usage = {
@@ -59,4 +59,10 @@ test("nilai nol eksplisit menggantikan laporan sebelumnya", () => {
     prompt_tokens_details: { cached_tokens: 0 }, prompt_cache_hit_tokens: 100,
   });
   assert.equal(totals.prompt_tokens_details.cached_tokens, 0);
+});
+test("cache yang dilaporkan dibedakan dari data kosong atau tidak valid", () => {
+  assert.equal(reportedCacheTokens({ prompt_tokens_details: { cached_tokens: 4800 } }), 4800);
+  assert.equal(reportedCacheTokens({ prompt_cache_hit_tokens: 0 }), 0);
+  assert.equal(reportedCacheTokens({ prompt_tokens_details: { cached_tokens: -1 } }), undefined);
+  assert.equal(reportedCacheTokens({}), undefined);
 });

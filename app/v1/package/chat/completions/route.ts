@@ -1,3 +1,4 @@
+import { reportedCacheTokens } from "@/app/lib/payg";
 import { checkKeyAndUserRateLimit } from "@/app/lib/rate-limit";
 import {
   authenticateRequest,
@@ -101,6 +102,9 @@ function normalizedUsage(usage: unknown) {
   const input = Number(value.prompt_tokens ?? value.input_tokens ?? 0);
   const output = Number(value.completion_tokens ?? value.output_tokens ?? 0);
   return {
+    cached: reportedCacheTokens(value) ?? reportedCacheTokens({
+      prompt_tokens_details: value.input_tokens_details as { cached_tokens?: number } | undefined,
+    }),
     input: Number.isFinite(input) && input > 0 ? Math.floor(input) : 0,
     output: Number.isFinite(output) && output > 0 ? Math.floor(output) : 0,
   };
@@ -420,6 +424,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
     const reader = upstream.body.getReader();
     let buffer = "";
     let inputTokens = 0;
+    let cachedInputTokens = 0;
     let outputTokens = 0;
     // DeepSeek kadang membocorkan markup tool call DSML mentah ke content;
     // ubah kembali jadi delta tool_calls native kalau client mengirim tools.
@@ -444,7 +449,12 @@ async function handleChat(request: Request, live: LiveRequestContext) {
               if (payload && payload !== "[DONE]") {
                 try {
                   const parsed = JSON.parse(payload) as { usage?: unknown };
-                  if (parsed.usage) ({ input: inputTokens, output: outputTokens } = normalizedUsage(parsed.usage));
+                  if (parsed.usage) {
+                    const usage = normalizedUsage(parsed.usage);
+                    inputTokens = usage.input;
+                    outputTokens = usage.output;
+                    cachedInputTokens = usage.cached ?? cachedInputTokens;
+                  }
                 } catch {
                   // Content chunks are forwarded unchanged even if not JSON.
                 }
@@ -467,6 +477,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
           // If the vendor omits usage, charge conservative local estimates rather than a free request.
           if (inputTokens + outputTokens === 0) {
             console.warn(`[${ts()}] [v1/package/chat] upstream tidak mengirim usage; tagih estimasi prompt~${promptEstimate} out=${maxOutput} key=${apiKey.id}`);
+            cachedInputTokens = 0;
             inputTokens = promptEstimate;
             outputTokens = maxOutput;
           }
@@ -476,6 +487,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
             userId: apiKey.userId,
             resolvedModel: model,
             inputTokens,
+            cachedInputTokens,
             outputTokens,
             requestMeta: meta(200),
           });
@@ -521,9 +533,10 @@ async function handleChat(request: Request, live: LiveRequestContext) {
       console.log(`[${ts()}] [v1/package/chat] ubah ${recovered} tool call DSML bocor jadi tool_calls key=${apiKey.id}`);
     }
   }
-  let { input, output } = normalizedUsage(data.usage);
+  let { input, output, cached } = normalizedUsage(data.usage);
   if (input + output === 0) {
     console.warn(`[${ts()}] [v1/package/chat] usage 0/0 dari upstream; tagih estimasi prompt~${promptEstimate} out=${maxOutput} key=${apiKey.id}`);
+    cached = 0;
     input = promptEstimate;
     output = maxOutput;
   }
@@ -533,6 +546,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
     userId: apiKey.userId,
     resolvedModel: model,
     inputTokens: input,
+    cachedInputTokens: cached ?? 0,
     outputTokens: output,
     requestMeta: meta(200),
   });

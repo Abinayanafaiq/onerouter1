@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { TOKS_LABEL, idrToToks } from "@/app/lib/constants";
+import type { UsageLogRow as LogRow } from "@/app/lib/usage-stats";
 import { WALLET_REFRESH_EVENT } from "@/app/components/credit-badge";
 
 type Summary = {
@@ -16,22 +17,6 @@ type Summary = {
   estimatedRemainingRequests: number | null;
   lastTopUpAt: string | null;
   lastUsageAt: string | null;
-};
-
-type LogRow = {
-  id: string;
-  createdAt: string;
-  model: string;
-  modelName: string;
-  provider: string;
-  status: string;
-  inputTokens: number;
-  cachedInputTokens: number;
-  cachedInputCost: number;
-  outputTokens: number;
-  totalTokens: number;
-  totalCost: number;
-  remainingBalance: number;
 };
 
 type ModelRow = {
@@ -62,6 +47,14 @@ function toks(idr: number, locale: string, max = 4): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: max,
   });
+}
+
+function cacheRate(row: LogRow, locale: string) {
+  if (!row.inputTokens) return "—";
+  const ratio = row.cachedInputTokens / row.inputTokens;
+  if (ratio > 0 && ratio < 0.001) return "<0.1%".replace(".", locale === "id" ? "," : ".");
+  if (ratio < 1 && ratio > 0.999) return ">99.9%".replace(".", locale === "id" ? "," : ".");
+  return ratio.toLocaleString(locale, { style: "percent", maximumFractionDigits: 1 });
 }
 
 function fmtDateTime(iso: string, locale: string): string {
@@ -433,6 +426,7 @@ export function UsageAnalytics({
                 <th className="text-left px-3 py-2 font-medium text-xs text-muted-foreground">{t("colModel")}</th>
                 <th className="text-left px-3 py-2 font-medium text-xs text-muted-foreground">{t("colProvider")}</th>
                 <th className="text-right px-3 py-2 font-medium text-xs text-muted-foreground">{t("colInput")}</th>
+                <th className="whitespace-nowrap px-3 py-2 text-right text-xs font-medium text-muted-foreground">{t("colCacheHit")}</th>
                 <th className="text-right px-3 py-2 font-medium text-xs text-muted-foreground">{t("colOutput")}</th>
                 <th className="text-right px-3 py-2 font-medium text-xs text-muted-foreground">{t("colTotal")}</th>
                 <th className="text-right px-3 py-2 font-medium text-xs text-muted-foreground">{t("colCost")}</th>
@@ -443,13 +437,13 @@ export function UsageAnalytics({
             <tbody className="divide-y divide-white/[0.05]">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="px-3 py-6 text-center text-muted-foreground text-sm">
+                  <td colSpan={10} className="px-3 py-6 text-center text-muted-foreground text-sm">
                     {t("loading")}
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-3 py-6 text-center text-muted-foreground text-sm">
+                  <td colSpan={10} className="px-3 py-6 text-center text-muted-foreground text-sm">
                     {t("historyEmpty")}
                   </td>
                 </tr>
@@ -460,6 +454,12 @@ export function UsageAnalytics({
                     <td className="px-3 py-2 text-xs font-medium">{l.modelName}</td>
                     <td className="px-3 py-2 text-xs text-muted-foreground">{l.provider}</td>
                     <td className="px-3 py-2 text-right font-mono text-xs">{l.inputTokens.toLocaleString(locale)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs">
+                      <span className={l.cachedInputTokens > 0 ? "text-emerald-400" : "text-muted-foreground"}>
+                        {l.cachedInputTokens.toLocaleString(locale)}
+                      </span>
+                      <span className="ml-2 text-[11px] text-muted-foreground">{cacheRate(l, locale)}</span>
+                    </td>
                     <td className="px-3 py-2 text-right font-mono text-xs">{l.outputTokens.toLocaleString(locale)}</td>
                     <td className="px-3 py-2 text-right font-mono text-xs">{l.totalTokens.toLocaleString(locale)}</td>
                     <td className="px-3 py-2 text-right font-mono text-xs text-red-500">{toks(l.totalCost, locale, 6)}</td>
@@ -510,7 +510,7 @@ export function UsageAnalytics({
           onClick={() => setDetail(null)}
         >
           <div
-            className="glass w-full max-w-md space-y-4 rounded-2xl p-5 shadow-2xl sm:p-6"
+            className="glass max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl p-5 shadow-2xl sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -531,18 +531,29 @@ export function UsageAnalytics({
               <DetailRow label={t("colProvider")} value={detail.provider} />
               <DetailRow label={t("colStatus")} value={<StatusBadge status={detail.status} />} />
               <DetailRow label={t("detailInputTokens")} value={detail.inputTokens.toLocaleString(locale)} mono />
-              {detail.cachedInputTokens > 0 && (
+              <div className="space-y-2 border-l pl-3">
                 <DetailRow
-                  label={t("detailCachedInput")}
-                  value={detail.cachedInputTokens.toLocaleString(locale) + " · " + toks(detail.cachedInputCost, locale, 9) + " " + TOKS_LABEL}
+                  label={t("detailUncachedInput")}
+                  value={(detail.inputTokens - detail.cachedInputTokens).toLocaleString(locale)}
                   mono
                 />
-              )}
+                <DetailRow
+                  label={t("detailCachedInput")}
+                  value={detail.cachedInputTokens.toLocaleString(locale) + " (" + cacheRate(detail, locale) + ")"}
+                  accent={detail.cachedInputTokens > 0 ? "text-emerald-400" : undefined}
+                  mono
+                />
+              </div>
               <DetailRow label={t("detailOutputTokens")} value={detail.outputTokens.toLocaleString(locale)} mono />
               <DetailRow label={t("colTotalTokens")} value={detail.totalTokens.toLocaleString(locale)} mono />
+              <div className="space-y-2 border-t pt-3">
+                <DetailRow label={t("detailUncachedCost")} value={toks(Math.max(0, detail.inputCost - detail.cachedInputCost), locale, 9) + " " + TOKS_LABEL} mono />
+                <DetailRow label={t("detailCacheCost")} value={toks(detail.cachedInputCost, locale, 9) + " " + TOKS_LABEL} mono />
+                <DetailRow label={t("detailOutputCost")} value={toks(detail.outputCost, locale, 9) + " " + TOKS_LABEL} mono />
+              </div>
               <DetailRow
                 label={t("colTotalCost")}
-                value={`${toks(detail.totalCost, locale, 6)} ${TOKS_LABEL}`}
+                value={`${toks(detail.totalCost, locale, 9)} ${TOKS_LABEL}`}
                 mono
                 accent="text-red-500"
               />
@@ -603,7 +614,7 @@ function DetailRow({
   return (
     <div className="flex items-center justify-between gap-4">
       <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className={`${mono ? "font-mono" : ""} ${accent ?? ""} text-sm text-right`}>{value}</dd>
+      <dd className={`${mono ? "font-mono" : ""} ${accent ?? ""} min-w-0 text-sm text-right [overflow-wrap:anywhere]`}>{value}</dd>
     </div>
   );
 }
