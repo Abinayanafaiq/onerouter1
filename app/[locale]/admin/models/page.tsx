@@ -1,5 +1,6 @@
 import { getAllModels } from "@/app/lib/models";
 import { requireAdmin } from "@/app/lib/admin-guard";
+import { PaygModelCreator } from "./payg-model-creator";
 import { ModelEditor } from "./model-editor";
 import { getAllPackageModels } from "@/app/lib/package-models";
 import { PackageModelEditor } from "./package-model-editor";
@@ -17,12 +18,13 @@ export default async function AdminModelsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-bold text-neutral-100">Model &amp; Pricing</h1>
+        <h1 className="text-xl font-bold text-neutral-100">Model dan harga</h1>
         <p className="text-xs text-neutral-500 mt-0.5">
-          Atur metadata, harga per 1 juta token, status model &amp; maintenance mode
+          Kelola harga per 1 juta token, kemampuan, dan status model.
         </p>
       </div>
 
+      <PaygModelCreator />
       <div className="space-y-3">
         {models.map((m) => (
           <ModelEditor
@@ -30,6 +32,7 @@ export default async function AdminModelsPage() {
             model={{
               id: m.id,
               modelId: m.modelId,
+              masterId: m.masterId,
               name: m.name,
               provider: m.provider,
               description: m.description,

@@ -8,6 +8,7 @@ import { SafetyIdentifierToggle } from "./safety-identifier-toggle";
 type ModelData = {
   id: string;
   modelId: string;
+  masterId: string;
   name: string;
   provider: string;
   description: string | null;
@@ -178,7 +179,7 @@ export function ModelEditor({ model, safetyIdentifier = false }: { model: ModelD
       </div>
 
       {/* Grid: identity fields */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         <Field label="Display Name">
           <input
             type="text"
@@ -193,13 +194,11 @@ export function ModelEditor({ model, safetyIdentifier = false }: { model: ModelD
             onChange={(e) => set("provider", e.target.value)}
             className={inputClass}
           >
-            {ALL_PROVIDERS.map((p) => (
+            {Array.from(new Set([...ALL_PROVIDERS, "prokuy", "9inference", model.provider])).map((p) => (
               <option key={p} value={p}>
                 {p}
               </option>
             ))}
-            <option value="prokuy">prokuy</option>
-            <option value="9inference">9inference</option>
           </select>
         </Field>
         <Field label="Model ID">
@@ -209,6 +208,9 @@ export function ModelEditor({ model, safetyIdentifier = false }: { model: ModelD
             onChange={(e) => set("modelId", e.target.value)}
             className={inputClass}
           />
+        </Field>
+        <Field label="ID master">
+          <input className={inputClass} value={model.masterId} readOnly />
         </Field>
         <Field label="Context Window">
           <input
@@ -228,7 +230,7 @@ export function ModelEditor({ model, safetyIdentifier = false }: { model: ModelD
             <span className="text-xs text-neutral-600">Rp</span>
             <input
               type="number"
-              step="0.01"
+              step="0.0001"
               min="0"
               value={form.inputPricePerMillion}
               onChange={(e) => set("inputPricePerMillion", e.target.value)}
@@ -259,7 +261,7 @@ export function ModelEditor({ model, safetyIdentifier = false }: { model: ModelD
             <span className="text-xs text-neutral-600">Rp</span>
             <input
               type="number"
-              step="0.01"
+              step="0.0001"
               min="0"
               value={form.outputPricePerMillion}
               onChange={(e) => set("outputPricePerMillion", e.target.value)}

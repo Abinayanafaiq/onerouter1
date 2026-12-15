@@ -27,7 +27,7 @@ import { UserConcurrencyForm } from "./user-concurrency-form";
 
 export default async function AdminSettingsPage() {
   await requireAdmin();
-  const [settings, bscSettings, telegramUrl, admin2FA, favicon, blockedDomains, backupRouting, backupUrl, extraUpstreams, upstreamPriority, userConcurrencyLimit] = await Promise.all([
+  const [settings, bscSettings, telegramUrl, admin2FA, favicon, blockedDomains, backupRouting, backupUrl, extraUpstreams, upstreamPriority, userConcurrencyLimit, paygModels] = await Promise.all([
     getSumopodSettings(),
     getBscSettings(),
     getTelegramGroupUrl(),
@@ -39,7 +39,9 @@ export default async function AdminSettingsPage() {
     getExtraUpstreams(),
     getUpstreamPriority(),
     getUserConcurrencyLimit(),
+    prisma.aIModel.findMany({ select: { modelId: true } }),
   ]);
+  const knownModels = [...new Set([...ALL_KNOWN_MODEL_IDS, ...paygModels.map((m) => m.modelId)])].sort();
   const maskedApiKey = settings.apiKey
     ? `${settings.apiKey.slice(0, 4)}${"*".repeat(Math.max(0, settings.apiKey.length - 8))}${settings.apiKey.slice(-4)}`
     : "";
@@ -79,16 +81,18 @@ export default async function AdminSettingsPage() {
       />
       <EmailBlacklistForm initial={{ domains: blockedDomains }} />
       <TelegramForm initialUrl={telegramUrl} />
-      <BackupRoutingForm
-        initialMap={backupRouting.map}
-        initialSource={backupRouting.source}
-        initialUrl={backupUrl.url}
-        initialUrlSource={backupUrl.source}
-        knownModels={ALL_KNOWN_MODEL_IDS}
-      />
+      <div id="routing-payg" className="scroll-mt-20">
+        <BackupRoutingForm
+          initialMap={backupRouting.map}
+          initialSource={backupRouting.source}
+          initialUrl={backupUrl.url}
+          initialUrlSource={backupUrl.source}
+          knownModels={knownModels}
+        />
+      </div>
       <ExtraUpstreamsForm
         initialUpstreams={extraUpstreams.map(toExtraUpstreamView)}
-        knownModels={ALL_KNOWN_MODEL_IDS}
+        knownModels={knownModels}
       />
       {/* key: remount saat daftar/nama upstream berubah (setelah router.refresh). */}
       <UpstreamPriorityForm
