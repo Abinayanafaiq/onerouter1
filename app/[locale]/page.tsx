@@ -722,8 +722,9 @@ function PremiumPricingTable({
       </div>
     );
   }
-  const nf = (n: number) => n.toLocaleString(isEn ? "en-US" : "id-ID");
-  const toks = (n: number) => (n / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 });
+  const nf = (n: number) => n.toLocaleString(isEn ? "en-US" : "id-ID", { maximumFractionDigits: 4 });
+  const toks = (n: number) => (n / 1000).toLocaleString(isEn ? "en-US" : "id-ID", { maximumFractionDigits: 4 });
+  const cacheLabel = isEn ? "Cached input" : "Cache input";
   const perM = isEn ? "/ 1M tokens" : "/ 1 juta token";
   const th = "lp-mono px-5 py-3 text-[11px] font-normal uppercase tracking-[0.04em] text-black";
 
@@ -748,10 +749,14 @@ function PremiumPricingTable({
               </div>
               {m.maintenanceMode && <ModelStatus maintenance tc={tc} />}
             </div>
-            <dl className="mt-3 grid grid-cols-2 gap-4 text-[13px]">
+            <dl className="mt-3 grid grid-cols-3 gap-2 text-[13px] [overflow-wrap:anywhere]">
               <div>
                 <dt className="lp-label">Input</dt>
                 <dd className="mt-1 font-mono text-foreground">Rp{nf(m.inputPricePerMillion)}</dd>
+              </div>
+              <div>
+                <dt className="lp-label">{cacheLabel}</dt>
+                <dd className="mt-1 font-mono text-foreground">Rp{nf(m.cachedInputPricePerMillion)}</dd>
               </div>
               <div>
                 <dt className="lp-label">Output</dt>
@@ -771,6 +776,7 @@ function PremiumPricingTable({
               <th className={th}>Provider</th>
               <th className={th}>{isEn ? "Context" : "Konteks"}</th>
               <th className={`${th} text-right`}>Input {perM}</th>
+              <th className={`${th} text-right`}>{cacheLabel} {perM}</th>
               <th className={`${th} text-right`}>Output {perM}</th>
               <th className={`${th} text-right`}>Status</th>
             </tr>
@@ -792,6 +798,10 @@ function PremiumPricingTable({
                 <td className="px-5 py-4 text-right">
                   <div className="font-mono text-foreground">Rp{nf(m.inputPricePerMillion)}</div>
                   <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{toks(m.inputPricePerMillion)} TOKS</div>
+                </td>
+                <td className="px-5 py-4 text-right">
+                  <div className="font-mono text-foreground">Rp{nf(m.cachedInputPricePerMillion)}</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{toks(m.cachedInputPricePerMillion)} TOKS</div>
                 </td>
                 <td className="px-5 py-4 text-right">
                   <div className="font-mono text-foreground">Rp{nf(m.outputPricePerMillion)}</div>

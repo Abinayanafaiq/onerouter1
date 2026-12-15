@@ -26,6 +26,8 @@ type LogRow = {
   provider: string;
   status: string;
   inputTokens: number;
+  cachedInputTokens: number;
+  cachedInputCost: number;
   outputTokens: number;
   totalTokens: number;
   totalCost: number;
@@ -529,6 +531,13 @@ export function UsageAnalytics({
               <DetailRow label={t("colProvider")} value={detail.provider} />
               <DetailRow label={t("colStatus")} value={<StatusBadge status={detail.status} />} />
               <DetailRow label={t("detailInputTokens")} value={detail.inputTokens.toLocaleString(locale)} mono />
+              {detail.cachedInputTokens > 0 && (
+                <DetailRow
+                  label={t("detailCachedInput")}
+                  value={detail.cachedInputTokens.toLocaleString(locale) + " · " + toks(detail.cachedInputCost, locale, 9) + " " + TOKS_LABEL}
+                  mono
+                />
+              )}
               <DetailRow label={t("detailOutputTokens")} value={detail.outputTokens.toLocaleString(locale)} mono />
               <DetailRow label={t("colTotalTokens")} value={detail.totalTokens.toLocaleString(locale)} mono />
               <DetailRow

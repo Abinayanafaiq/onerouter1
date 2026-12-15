@@ -66,6 +66,7 @@ export default async function PublicModelDetailPage({ params }: Props) {
     .slice(0, 4);
   const base = getSiteUrl();
   const inToks = m.inputPricePerMillion / TOKS_TO_RP;
+  const cacheToks = m.cachedInputPricePerMillion / TOKS_TO_RP;
   const outToks = m.outputPricePerMillion / TOKS_TO_RP;
 
   const productLd = {
@@ -124,16 +125,21 @@ export default async function PublicModelDetailPage({ params }: Props) {
               `Akses ${m.name} lewat gateway 9inference dengan harga token transparan. Satu API key multi-model, kompatibel OpenAI SDK, bayar per token tanpa langganan.`}
           </p>
 
-          <div className="mt-8 grid gap-3 sm:grid-cols-3">
+          <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Stat
               label="Input / 1Jt token"
-              value={`Rp${m.inputPricePerMillion.toLocaleString("id-ID")}`}
-              sub={`${inToks.toLocaleString("id-ID", { maximumFractionDigits: 1 })} TOKS · US$${(inToks * TOKS_TO_USD).toFixed(2)}`}
+              value={`Rp${m.inputPricePerMillion.toLocaleString("id-ID", { maximumFractionDigits: 4 })}`}
+              sub={`${inToks.toLocaleString("id-ID", { maximumFractionDigits: 4 })} TOKS · US$${(inToks * TOKS_TO_USD).toFixed(2)}`}
+            />
+            <Stat
+              label="Cache input / 1Jt token"
+              value={`Rp${m.cachedInputPricePerMillion.toLocaleString("id-ID", { maximumFractionDigits: 4 })}`}
+              sub={`${cacheToks.toLocaleString("id-ID", { maximumFractionDigits: 4 })} TOKS · US$${(cacheToks * TOKS_TO_USD).toFixed(2)}`}
             />
             <Stat
               label="Output / 1Jt token"
-              value={`Rp${m.outputPricePerMillion.toLocaleString("id-ID")}`}
-              sub={`${outToks.toLocaleString("id-ID", { maximumFractionDigits: 1 })} TOKS · US$${(outToks * TOKS_TO_USD).toFixed(2)}`}
+              value={`Rp${m.outputPricePerMillion.toLocaleString("id-ID", { maximumFractionDigits: 4 })}`}
+              sub={`${outToks.toLocaleString("id-ID", { maximumFractionDigits: 4 })} TOKS · US$${(outToks * TOKS_TO_USD).toFixed(2)}`}
             />
             <Stat
               label="Context window"

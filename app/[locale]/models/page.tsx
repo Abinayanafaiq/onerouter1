@@ -104,8 +104,6 @@ export default async function PublicModelsPage({
           ) : (
             <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {models.map((m) => {
-                const inToks = m.inputPricePerMillion / TOKS_TO_RP;
-                const outToks = m.outputPricePerMillion / TOKS_TO_RP;
                 return (
                   <Link
                     key={m.id}
@@ -132,26 +130,23 @@ export default async function PublicModelsPage({
                     <code className="mt-3 truncate rounded-lg border border-white/[0.06] bg-black/30 px-2 py-1 font-mono text-[11px] text-foreground/80">
                       {m.modelId}
                     </code>
-                    <div className="mt-4 grid grid-cols-2 gap-2 text-[12px]">
-                      <div className="rounded-lg border border-white/[0.06] p-2.5">
-                        <div className="text-[10px] text-muted-foreground">Input / 1Jt</div>
-                        <div className="mt-0.5 font-semibold">
-                          Rp{m.inputPricePerMillion.toLocaleString("id-ID")}
+                    <dl className="mt-4 space-y-1.5 text-[12px]">
+                      {([
+                        ["Input", m.inputPricePerMillion],
+                        ["Cache input", m.cachedInputPricePerMillion],
+                        ["Output", m.outputPricePerMillion],
+                      ] as const).map(([label, price]) => (
+                        <div key={label} className="flex flex-wrap items-center justify-between gap-1 rounded-lg border border-white/[0.06] px-2.5 py-2">
+                          <dt className="text-muted-foreground">{label} / 1Jt</dt>
+                          <dd className="text-right tabular-nums">
+                            <strong>Rp{price.toLocaleString("id-ID", { maximumFractionDigits: 4 })}</strong>
+                            <span className="ml-2 text-[10px] text-muted-foreground">
+                              {(price / TOKS_TO_RP).toLocaleString("id-ID", { maximumFractionDigits: 4 })} TOKS
+                            </span>
+                          </dd>
                         </div>
-                        <div className="text-[10px] text-muted-foreground">
-                          {inToks.toLocaleString("id-ID", { maximumFractionDigits: 1 })} TOKS
-                        </div>
-                      </div>
-                      <div className="rounded-lg border border-white/[0.06] p-2.5">
-                        <div className="text-[10px] text-muted-foreground">Output / 1Jt</div>
-                        <div className="mt-0.5 font-semibold">
-                          Rp{m.outputPricePerMillion.toLocaleString("id-ID")}
-                        </div>
-                        <div className="text-[10px] text-muted-foreground">
-                          {outToks.toLocaleString("id-ID", { maximumFractionDigits: 1 })} TOKS
-                        </div>
-                      </div>
-                    </div>
+                      ))}
+                    </dl>
                     <div className="mt-4 text-[12px] text-muted-foreground">
                       Konteks: {m.contextWindow || "—"} ·{" "}
                       <span className="text-accent">Detail & cara pakai →</span>

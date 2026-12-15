@@ -5,7 +5,7 @@ const TOKS_TO_RP = 1000;
 const TOKS_TO_USD = 0.0553;
 
 function fmtRupiah(n: number, locale: string): string {
-  return "Rp" + n.toLocaleString(locale);
+  return "Rp" + n.toLocaleString(locale, { maximumFractionDigits: 4 });
 }
 
 function fmtUsd(rp: number): string {
@@ -14,7 +14,7 @@ function fmtUsd(rp: number): string {
 }
 
 function fmtToks(rp: number, locale: string): string {
-  return (rp / TOKS_TO_RP).toLocaleString(locale, { maximumFractionDigits: 1 }) + " TOKS";
+  return (rp / TOKS_TO_RP).toLocaleString(locale, { maximumFractionDigits: 4 }) + " TOKS";
 }
 
 /**
@@ -52,6 +52,7 @@ export async function ModelPricingTable({ compact = false }: { compact?: boolean
                 <th className="px-4 py-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">{t("supportColumn")}</th>
               )}
               <th className="px-4 py-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">{t("inputColumn")}</th>
+              <th className="px-4 py-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">{t("cachedInputColumn")}</th>
               <th className="px-4 py-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">{t("outputColumn")}</th>
               <th className="px-4 py-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground text-center">{t("statusColumn")}</th>
             </tr>
@@ -63,6 +64,7 @@ export async function ModelPricingTable({ compact = false }: { compact?: boolean
               if (m.supportsImages) caps.push(t("capImages"));
               if (m.supportsStreaming) caps.push(t("capStream"));
               const inRp = Number(m.inputPricePerMillion);
+              const cachedRp = Number(m.cachedInputPricePerMillion ?? m.inputPricePerMillion);
               const outRp = Number(m.outputPricePerMillion);
               return (
                 <tr key={m.id} className="hover:bg-foreground/[0.03] transition">
@@ -99,6 +101,10 @@ export async function ModelPricingTable({ compact = false }: { compact?: boolean
                   <td className="px-4 py-3.5 text-right">
                     <div className="font-semibold tabular-nums">{fmtRupiah(inRp, locale)}</div>
                     <div className="text-[10px] text-muted-foreground tabular-nums">{fmtToks(inRp, locale)} · {fmtUsd(inRp)}</div>
+                  </td>
+                  <td className="px-4 py-3.5 text-right">
+                    <div className="font-semibold tabular-nums">{fmtRupiah(cachedRp, locale)}</div>
+                    <div className="text-[10px] text-muted-foreground tabular-nums">{fmtToks(cachedRp, locale)} · {fmtUsd(cachedRp)}</div>
                   </td>
                   <td className="px-4 py-3.5 text-right">
                     <div className="font-semibold tabular-nums">{fmtRupiah(outRp, locale)}</div>

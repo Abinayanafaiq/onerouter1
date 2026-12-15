@@ -19,6 +19,7 @@ export async function POST(request: Request) {
       modelId?: string;
       contextWindow?: string | null;
       inputPricePerMillion?: number;
+      cachedInputPricePerMillion?: number | null;
       outputPricePerMillion?: number;
       supportsText?: boolean;
       supportsImages?: boolean;
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
       modelId?: string;
       contextWindow?: string | null;
       inputPricePerMillion?: number;
+      cachedInputPricePerMillion?: number | null;
       outputPricePerMillion?: number;
       supportsText?: boolean;
       supportsImages?: boolean;
@@ -90,6 +92,19 @@ export async function POST(request: Request) {
       } else {
         return NextResponse.json({ success: false, error: "Input price tidak valid" }, { status: 400 });
       }
+    }
+    const cachePrice = body.cachedInputPricePerMillion;
+    if (cachePrice !== undefined) {
+      if (cachePrice !== null && (
+        !Number.isFinite(cachePrice) || cachePrice < 0 || cachePrice >= 100_000_000 ||
+        Number(cachePrice.toFixed(4)) !== cachePrice
+      )) {
+        return NextResponse.json({
+          success: false,
+          error: "Harga cache input harus antara Rp0 dan Rp99.999.999,9999 dengan maksimal 4 angka desimal.",
+        }, { status: 400 });
+      }
+      updateData.cachedInputPricePerMillion = cachePrice;
     }
     if (body.outputPricePerMillion !== undefined) {
       if (Number.isFinite(body.outputPricePerMillion) && body.outputPricePerMillion >= 0) {

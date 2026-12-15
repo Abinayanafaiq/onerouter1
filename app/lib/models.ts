@@ -39,6 +39,7 @@ export type ResolvedModel = {
   provider: string;
   contextWindow: string | null;
   inputPricePerMillion: number;
+  cachedInputPricePerMillion: number | null;
   outputPricePerMillion: number;
   supportsText: boolean;
   supportsImages: boolean;
@@ -66,6 +67,7 @@ export async function resolveModel(model: string): Promise<ResolvedModel | null>
     provider: aiModel.provider,
     contextWindow: aiModel.contextWindow,
     inputPricePerMillion: Number(aiModel.inputPricePerMillion),
+    cachedInputPricePerMillion: aiModel.cachedInputPricePerMillion?.toNumber() ?? null,
     outputPricePerMillion: Number(aiModel.outputPricePerMillion),
     supportsText: aiModel.supportsText,
     supportsImages: aiModel.supportsImages,
@@ -83,6 +85,7 @@ export async function updateModel(
     modelId?: string;
     contextWindow?: string | null;
     inputPricePerMillion?: number;
+    cachedInputPricePerMillion?: number | null;
     outputPricePerMillion?: number;
     supportsText?: boolean;
     supportsImages?: boolean;
@@ -100,6 +103,8 @@ export async function updateModel(
   if (data.contextWindow !== undefined) updateData.contextWindow = data.contextWindow;
   if (data.inputPricePerMillion !== undefined)
     updateData.inputPricePerMillion = data.inputPricePerMillion;
+  if (data.cachedInputPricePerMillion !== undefined)
+    updateData.cachedInputPricePerMillion = data.cachedInputPricePerMillion;
   if (data.outputPricePerMillion !== undefined)
     updateData.outputPricePerMillion = data.outputPricePerMillion;
   if (data.supportsText !== undefined) updateData.supportsText = data.supportsText;
@@ -125,16 +130,4 @@ export async function updateModel(
     }
     throw e;
   }
-}
-
-export function calculateCost(
-  inputTokens: number,
-  outputTokens: number,
-  inputPricePerMillion: number,
-  outputPricePerMillion: number,
-): { inputCost: number; outputCost: number; totalCost: number } {
-  const inputCost = (inputTokens / 1_000_000) * inputPricePerMillion;
-  const outputCost = (outputTokens / 1_000_000) * outputPricePerMillion;
-  const totalCost = inputCost + outputCost;
-  return { inputCost, outputCost, totalCost };
 }

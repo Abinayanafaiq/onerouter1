@@ -99,6 +99,8 @@ export type UsageLogRow = {
   provider: string;
   status: string;
   inputTokens: number;
+  cachedInputTokens: number;
+  cachedInputCost: number;
   outputTokens: number;
   totalTokens: number;
   totalCost: number;
@@ -161,6 +163,8 @@ export async function getUsageLogs(filter: UsageLogFilter): Promise<UsageLogPage
     provider: l.provider,
     status: l.status,
     inputTokens: l.inputTokens,
+    cachedInputTokens: l.cachedInputTokens,
+    cachedInputCost: Number(l.cachedInputCost),
     outputTokens: l.outputTokens,
     totalTokens: l.totalTokens,
     totalCost: Number(l.totalCost),
@@ -190,6 +194,8 @@ export async function getUsageLogById(userId: string, id: string): Promise<Usage
     provider: l.provider,
     status: l.status,
     inputTokens: l.inputTokens,
+    cachedInputTokens: l.cachedInputTokens,
+    cachedInputCost: Number(l.cachedInputCost),
     outputTokens: l.outputTokens,
     totalTokens: l.totalTokens,
     totalCost: Number(l.totalCost),

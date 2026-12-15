@@ -458,6 +458,7 @@ async function handlePost(request: Request, live: LiveRequestContext) {
         reservedAmount: reservation.reservedAmount,
         resolvedModel,
         inputTokens,
+        cachedInputTokens: data.usage?.prompt_tokens_details?.cached_tokens,
         outputTokens,
         requestMeta: buildMeta(200),
       });

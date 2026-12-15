@@ -107,6 +107,7 @@ export default async function ChatPage() {
             id: m.modelId,
             name: m.name,
             inputPrice: Number(m.inputPricePerMillion),
+            cachedInputPrice: Number(m.cachedInputPricePerMillion ?? m.inputPricePerMillion),
             outputPrice: Number(m.outputPricePerMillion),
           }))}
           initialBalance={balance}

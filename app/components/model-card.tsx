@@ -13,7 +13,7 @@ const TOKS_TO_USD = 0.0553;
 
 function fmtToksUsd(rp: number, locale: string): string {
   const toks = rp / TOKS_TO_RP;
-  const toksStr = toks.toLocaleString(locale, { maximumFractionDigits: 1 });
+  const toksStr = toks.toLocaleString(locale, { maximumFractionDigits: 4 });
   const usdStr = "US$" + (toks * TOKS_TO_USD).toFixed(2);
   return `${toksStr} TOKS · ${usdStr}`;
 }
@@ -80,13 +80,13 @@ function PriceCell({ label, rp, locale }: { label: string; rp: number; locale: s
   return (
     <div className="min-w-0">
       <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className="mt-1 flex items-baseline gap-1">
-        <span className="text-lg font-semibold tracking-tight text-foreground tabular-nums">
-          Rp{rp.toLocaleString(locale)}
+      <div className="mt-1 flex flex-wrap items-baseline gap-1">
+        <span className="break-all text-sm font-semibold tracking-tight text-foreground tabular-nums">
+          Rp{rp.toLocaleString(locale, { maximumFractionDigits: 4 })}
         </span>
         <span className="text-[10px] text-muted-foreground">/1M</span>
       </div>
-      <div className="mt-0.5 truncate text-[10px] text-muted-foreground/80 tabular-nums">
+      <div className="mt-0.5 text-[10px] text-muted-foreground/80 tabular-nums">
         {fmtToksUsd(rp, locale)}
       </div>
     </div>
@@ -165,11 +165,14 @@ export function ModelCard({ model }: { model: ModelCardData }) {
 
       {/* Pricing */}
       <div className="mt-auto pt-5">
-        <div className="grid grid-cols-2 divide-x divide-white/[0.06] rounded-xl border border-white/[0.06] bg-white/[0.02]">
-          <div className="p-3">
+        <div className="grid grid-cols-3 divide-x divide-white/[0.06] rounded-xl border border-white/[0.06] bg-white/[0.02]">
+          <div className="min-w-0 px-2 py-3">
             <PriceCell label={t("cardInput")} rp={model.inputPricePerMillion} locale={locale} />
           </div>
-          <div className="p-3">
+          <div className="min-w-0 px-2 py-3">
+            <PriceCell label={t("cardCachedInput")} rp={model.cachedInputPricePerMillion} locale={locale} />
+          </div>
+          <div className="min-w-0 px-2 py-3">
             <PriceCell label={t("cardOutput")} rp={model.outputPricePerMillion} locale={locale} />
           </div>
         </div>

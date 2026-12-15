@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ALL_PROVIDERS } from "@/app/lib/providers";
 import { SafetyIdentifierToggle } from "./safety-identifier-toggle";
@@ -13,6 +13,7 @@ type ModelData = {
   description: string | null;
   contextWindow: string | null;
   inputPricePerMillion: number;
+  cachedInputPricePerMillion: number | null;
   outputPricePerMillion: number;
   supportsText: boolean;
   supportsImages: boolean;
@@ -69,12 +70,14 @@ const inputClass =
 
 export function ModelEditor({ model, safetyIdentifier = false }: { model: ModelData; safetyIdentifier?: boolean }) {
   const router = useRouter();
+  const cachePriceInput = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({
     name: model.name,
     provider: model.provider,
     modelId: model.modelId,
     contextWindow: model.contextWindow ?? "",
     inputPricePerMillion: String(model.inputPricePerMillion),
+    cachedInputPricePerMillion: String(model.cachedInputPricePerMillion ?? ""),
     outputPricePerMillion: String(model.outputPricePerMillion),
     supportsText: model.supportsText,
     supportsImages: model.supportsImages,
@@ -93,6 +96,7 @@ export function ModelEditor({ model, safetyIdentifier = false }: { model: ModelD
   }
 
   async function save() {
+    if (!cachePriceInput.current?.reportValidity()) return;
     setSaving(true);
     setMsg(null);
     setError(null);
@@ -107,6 +111,7 @@ export function ModelEditor({ model, safetyIdentifier = false }: { model: ModelD
           modelId: form.modelId,
           contextWindow: form.contextWindow || null,
           inputPricePerMillion: parseFloat(form.inputPricePerMillion) || 0,
+          cachedInputPricePerMillion: form.cachedInputPricePerMillion === "" ? null : Number(form.cachedInputPricePerMillion),
           outputPricePerMillion: parseFloat(form.outputPricePerMillion) || 0,
           supportsText: form.supportsText,
           supportsImages: form.supportsImages,
@@ -217,8 +222,8 @@ export function ModelEditor({ model, safetyIdentifier = false }: { model: ModelD
       </div>
 
       {/* Grid: pricing + sort */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-        <Field label="Input Price / 1M token (IDR)">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Field label="Harga input / 1 juta token">
           <div className="flex items-center gap-1">
             <span className="text-xs text-neutral-600">Rp</span>
             <input
@@ -231,7 +236,25 @@ export function ModelEditor({ model, safetyIdentifier = false }: { model: ModelD
             />
           </div>
         </Field>
-        <Field label="Output Price / 1M token (IDR)">
+        <Field label="Harga cache input / 1 juta token">
+          <div className="flex items-center gap-1">
+            <span className="text-xs text-neutral-600">Rp</span>
+            <input
+              type="number"
+              ref={cachePriceInput}
+              aria-label="Harga cache input per 1 juta token"
+              step="0.0001"
+              min="0"
+              max="99999999.9999"
+              placeholder="Ikuti harga input"
+              value={form.cachedInputPricePerMillion}
+              onChange={(e) => set("cachedInputPricePerMillion", e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <p className="mt-1 text-xs text-neutral-400">Kosongkan untuk mengikuti harga input. Isi 0 untuk gratis.</p>
+        </Field>
+        <Field label="Harga output / 1 juta token">
           <div className="flex items-center gap-1">
             <span className="text-xs text-neutral-600">Rp</span>
             <input

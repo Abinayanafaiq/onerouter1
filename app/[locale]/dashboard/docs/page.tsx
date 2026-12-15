@@ -383,12 +383,14 @@ console.log(res.choices[0].message.content);`;
 
   const billingCode = `"x_billing": {
   "inputTokens": 10,
+  "cachedInputTokens": 5,
   "outputTokens": 25,
   "totalTokens": 35,
-  "inputCost": 0.01,
+  "inputCost": 0.006,
+  "cachedInputCost": 0.001,
   "outputCost": 0.075,
-  "totalCost": 0.085,
-  "remainingBalance": 9999.92
+  "totalCost": 0.081,
+  "remainingBalance": 9999.919
 }`;
 
   return (

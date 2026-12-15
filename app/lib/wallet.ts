@@ -1,3 +1,4 @@
+import { calculateCost, type PaygUsage } from "./payg";
 import { prisma } from "./prisma";
 import { Prisma } from "@prisma/client";
 import { buildApiRequestLogData } from "./api-request-log";
@@ -174,22 +175,20 @@ export type ChargeUsageResult =
   | {
       ok: true;
       newBalance: number;
+      cachedInputTokens: number;
+      cachedInputCost: number;
       inputCost: number;
       outputCost: number;
       totalCost: number;
     }
   | { ok: false; error: string };
 
-export async function chargeUsage(params: {
+export async function chargeUsage(params: PaygUsage & {
   userId: string;
   apiKeyId: string;
   aiModelId: string;
   modelLabel: string;
   provider?: string;
-  inputTokens: number;
-  outputTokens: number;
-  inputPricePerMillion: number;
-  outputPricePerMillion: number;
   requestMeta?: RequestMeta;
 }): Promise<ChargeUsageResult> {
   const {
@@ -200,14 +199,10 @@ export async function chargeUsage(params: {
     provider = "unknown",
     inputTokens,
     outputTokens,
-    inputPricePerMillion,
-    outputPricePerMillion,
     requestMeta,
   } = params;
 
-  const inputCost = (inputTokens / 1_000_000) * inputPricePerMillion;
-  const outputCost = (outputTokens / 1_000_000) * outputPricePerMillion;
-  const totalCost = inputCost + outputCost;
+  const { cachedInputTokens, cachedInputCost, inputCost, outputCost, totalCost } = calculateCost(params);
 
   if (totalCost <= 0) {
     // Still log usage but don't deduct
@@ -225,6 +220,8 @@ export async function chargeUsage(params: {
           completionTokens: outputTokens,
           totalTokens: inputTokens + outputTokens,
           inputTokens,
+          cachedInputTokens,
+          cachedInputCost,
           outputTokens,
           inputCost: 0,
           outputCost: 0,
@@ -240,6 +237,8 @@ export async function chargeUsage(params: {
             provider,
             model: modelLabel,
             inputTokens,
+            cachedInputTokens,
+            cachedInputCost,
             outputTokens,
             totalTokens: inputTokens + outputTokens,
             inputCost: 0,
@@ -252,7 +251,7 @@ export async function chargeUsage(params: {
         });
       }
     });
-    return { ok: true, newBalance: balance, inputCost: 0, outputCost: 0, totalCost: 0 };
+    return { ok: true, newBalance: balance, cachedInputTokens, cachedInputCost, inputCost: 0, outputCost: 0, totalCost: 0 };
   }
 
   const wallet = await getOrCreateWallet(userId);
@@ -289,6 +288,8 @@ export async function chargeUsage(params: {
         completionTokens: outputTokens,
         totalTokens: inputTokens + outputTokens,
         inputTokens,
+        cachedInputTokens,
+        cachedInputCost,
         outputTokens,
         inputCost: inputCostDecimal,
         outputCost: outputCostDecimal,
@@ -316,6 +317,8 @@ export async function chargeUsage(params: {
           provider,
           model: modelLabel,
           inputTokens,
+          cachedInputTokens,
+          cachedInputCost,
           outputTokens,
           totalTokens: inputTokens + outputTokens,
           inputCost,
@@ -340,6 +343,8 @@ export async function chargeUsage(params: {
   return {
     ok: true,
     newBalance: Number(result?.balance ?? 0),
+    cachedInputTokens,
+    cachedInputCost,
     inputCost,
     outputCost,
     totalCost,
@@ -581,6 +586,8 @@ export type SettleResult =
       finalBalance: number;
       actualCost: number;
       refunded: number;
+      cachedInputTokens: number;
+      cachedInputCost: number;
       inputCost: number;
       outputCost: number;
     }
@@ -598,7 +605,7 @@ export type SettleResult =
  *
  * All operations are in a single transaction.
  */
-export async function settleUsage(params: {
+export async function settleUsage(params: PaygUsage & {
   userId: string;
   apiKeyId: string;
   walletId: string;
@@ -606,10 +613,6 @@ export async function settleUsage(params: {
   aiModelId: string;
   modelLabel: string;
   provider: string;
-  inputTokens: number;
-  outputTokens: number;
-  inputPricePerMillion: number;
-  outputPricePerMillion: number;
   requestMeta?: RequestMeta;
 }): Promise<SettleResult> {
   const {
@@ -622,14 +625,10 @@ export async function settleUsage(params: {
     provider,
     inputTokens,
     outputTokens,
-    inputPricePerMillion,
-    outputPricePerMillion,
     requestMeta,
   } = params;
 
-  const inputCost = (inputTokens / 1_000_000) * inputPricePerMillion;
-  const outputCost = (outputTokens / 1_000_000) * outputPricePerMillion;
-  const actualCost = inputCost + outputCost;
+  const { cachedInputTokens, cachedInputCost, inputCost, outputCost, totalCost: actualCost } = calculateCost(params);
 
   const actualCostDecimal = new Prisma.Decimal(actualCost).toDecimalPlaces(6);
   const inputCostDecimal = new Prisma.Decimal(inputCost).toDecimalPlaces(6);
@@ -685,6 +684,8 @@ export async function settleUsage(params: {
         completionTokens: outputTokens,
         totalTokens: inputTokens + outputTokens,
         inputTokens,
+        cachedInputTokens,
+        cachedInputCost,
         outputTokens,
         inputCost: inputCostDecimal,
         outputCost: outputCostDecimal,
@@ -702,6 +703,8 @@ export async function settleUsage(params: {
           provider,
           model: modelLabel,
           inputTokens,
+          cachedInputTokens,
+          cachedInputCost,
           outputTokens,
           totalTokens: inputTokens + outputTokens,
           inputCost,
@@ -729,6 +732,8 @@ export async function settleUsage(params: {
     finalBalance: Number(result?.updated?.balance ?? 0),
     actualCost,
     refunded,
+    cachedInputTokens,
+    cachedInputCost,
     inputCost,
     outputCost,
   };

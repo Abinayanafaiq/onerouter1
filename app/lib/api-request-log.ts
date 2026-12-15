@@ -10,6 +10,8 @@ export type ApiRequestLogData = {
   endpoint: string;
   method: string;
   inputTokens: number;
+  cachedInputTokens?: number;
+  cachedInputCost?: number;
   outputTokens: number;
   totalTokens: number;
   inputCost: number;
@@ -45,6 +47,8 @@ export function buildApiRequestLogData(
     endpoint: d.endpoint,
     method: d.method,
     inputTokens: d.inputTokens,
+    cachedInputTokens: d.cachedInputTokens ?? 0,
+    cachedInputCost: toDecimal6(d.cachedInputCost ?? 0),
     outputTokens: d.outputTokens,
     totalTokens: d.totalTokens,
     inputCost: toDecimal6(d.inputCost),
@@ -78,6 +82,8 @@ export type ApiRequestRow = {
   model: string;
   provider: string;
   inputTokens: number;
+  cachedInputTokens: number;
+  cachedInputCost: number;
   outputTokens: number;
   totalTokens: number;
   totalCost: number;
@@ -162,6 +168,8 @@ export async function getApiRequestLogs(filter: ApiRequestFilter): Promise<ApiRe
       model: l.model,
       provider: l.provider,
       inputTokens: l.inputTokens,
+      cachedInputTokens: l.cachedInputTokens,
+      cachedInputCost: Number(l.cachedInputCost),
       outputTokens: l.outputTokens,
       totalTokens: l.totalTokens,
       totalCost: cost,

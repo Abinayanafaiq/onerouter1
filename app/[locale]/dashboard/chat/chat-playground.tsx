@@ -13,10 +13,13 @@ type ModelInfo = {
   id: string;
   name: string;
   inputPrice: number;
+  cachedInputPrice: number;
   outputPrice: number;
 };
 
 type BillingInfo = {
+  cachedInputTokens: number;
+  cachedInputCost: number;
   inputTokens: number;
   outputTokens: number;
   totalTokens: number;
@@ -232,7 +235,7 @@ export function ChatPlayground({
 
           {currentModel && (
             <span className="hidden text-[11px] text-muted-foreground tabular-nums md:inline">
-              Rp{currentModel.inputPrice.toLocaleString(locale)} / Rp{currentModel.outputPrice.toLocaleString(locale)}
+              Input Rp{currentModel.inputPrice.toLocaleString(locale, { maximumFractionDigits: 4 })} · {t("cachedInput")} Rp{currentModel.cachedInputPrice.toLocaleString(locale, { maximumFractionDigits: 4 })} · Output Rp{currentModel.outputPrice.toLocaleString(locale, { maximumFractionDigits: 4 })}
               <span className="text-muted-foreground/60"> per 1M</span>
             </span>
           )}
@@ -327,6 +330,9 @@ export function ChatPlayground({
                             {msg.billing.inputTokens.toLocaleString(locale)} → {msg.billing.outputTokens.toLocaleString(locale)} {t("tokensShort")}
                           </span>
                           <span className="text-muted-foreground/40">·</span>
+                          {msg.billing.cachedInputTokens > 0 && (
+                            <span>{t("cachedInput")} {msg.billing.cachedInputTokens.toLocaleString(locale)} ({fmtToks(msg.billing.cachedInputCost, 9)} {TOKS_LABEL}) · </span>
+                          )}
                           <span className="text-accent-2">−{fmtToks(msg.billing.totalCost, 6)} {TOKS_LABEL}</span>
                           <span className="text-muted-foreground/40">·</span>
                           <span>

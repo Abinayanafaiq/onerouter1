@@ -1,3 +1,4 @@
+import { mergeUsage, type UpstreamUsage } from "./payg";
 import { createHmac } from "crypto";
 import { prisma } from "./prisma";
 import { hashKey, safeHashEqual } from "./apikey";
@@ -151,7 +152,7 @@ export type AggregatedCompletion = {
     message: { role: "assistant"; content: string } & Record<string, unknown>;
     finish_reason: string;
   }[];
-  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+  usage?: UpstreamUsage & { prompt_tokens: number; completion_tokens: number; total_tokens: number };
 };
 
 // String fields that identify a delta rather than extend it. Some upstreams
@@ -218,12 +219,11 @@ export async function aggregateUpstreamStream(
   let id = "";
   let created = 0;
   let model = "";
-  let promptTokens = 0;
-  let completionTokens = 0;
+  let usage: UpstreamUsage = {};
 
   function handleLine(line: string) {
-    if (!line.startsWith("data: ")) return;
-    const payload = line.slice(6).trim();
+    if (!line.startsWith("data:")) return;
+    const payload = line.slice(5).trim();
     if (!payload || payload === "[DONE]") return;
     try {
       const chunk = JSON.parse(payload) as {
@@ -235,7 +235,7 @@ export async function aggregateUpstreamStream(
           delta?: Record<string, unknown>;
           finish_reason?: string | null;
         }[];
-        usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
+        usage?: UpstreamUsage | null;
       };
       if (chunk.id) id = chunk.id;
       if (chunk.created) created = chunk.created;
@@ -249,10 +249,7 @@ export async function aggregateUpstreamStream(
         if (choice.finish_reason) entry.finishReason = choice.finish_reason;
         choices.set(index, entry);
       }
-      if (chunk.usage) {
-        promptTokens = chunk.usage.prompt_tokens || 0;
-        completionTokens = chunk.usage.completion_tokens || 0;
-      }
+      if (chunk.usage) usage = mergeUsage(usage, chunk.usage);
     } catch {
       // Skip malformed SSE chunks.
     }
@@ -272,6 +269,7 @@ export async function aggregateUpstreamStream(
     return null;
   }
 
+  const { prompt_tokens: promptTokens = 0, completion_tokens: completionTokens = 0 } = usage;
   if (choices.size === 0) choices.set(0, { message: {}, finishReason: "stop" });
 
   return {
@@ -293,6 +291,7 @@ export async function aggregateUpstreamStream(
     ...(promptTokens > 0 || completionTokens > 0
       ? {
           usage: {
+            ...usage,
             prompt_tokens: promptTokens,
             completion_tokens: completionTokens,
             total_tokens: promptTokens + completionTokens,
@@ -409,6 +408,8 @@ export async function resolveMasterModel(model: string): Promise<ResolvedModel |
 }
 
 export type BillingInfo = {
+  cachedInputTokens: number;
+  cachedInputCost: number;
   inputTokens: number;
   outputTokens: number;
   totalTokens: number;
@@ -427,6 +428,7 @@ export async function recordUsageWithBilling(params: {
   apiKeyId: string;
   resolvedModel: ResolvedModel;
   inputTokens: number;
+  cachedInputTokens?: number;
   outputTokens: number;
   requestMeta?: RequestMeta;
 }): Promise<RecordUsageResult> {
@@ -440,6 +442,8 @@ export async function recordUsageWithBilling(params: {
     provider: resolvedModel.provider,
     inputTokens,
     outputTokens,
+    cachedInputTokens: params.cachedInputTokens,
+    cachedInputPricePerMillion: resolvedModel.cachedInputPricePerMillion,
     inputPricePerMillion: resolvedModel.inputPricePerMillion,
     outputPricePerMillion: resolvedModel.outputPricePerMillion,
     requestMeta,
@@ -453,6 +457,8 @@ export async function recordUsageWithBilling(params: {
     inputTokens,
     outputTokens,
     totalTokens: inputTokens + outputTokens,
+    cachedInputTokens: result.cachedInputTokens,
+    cachedInputCost: result.cachedInputCost,
     inputCost: result.inputCost,
     outputCost: result.outputCost,
     totalCost: result.totalCost,
@@ -476,6 +482,7 @@ export async function settleReservation(params: {
   reservedAmount: number;
   resolvedModel: ResolvedModel;
   inputTokens: number;
+  cachedInputTokens?: number;
   outputTokens: number;
   requestMeta?: RequestMeta;
 }): Promise<RecordUsageResult & { refunded?: number }> {
@@ -500,6 +507,8 @@ export async function settleReservation(params: {
     provider: resolvedModel.provider,
     inputTokens,
     outputTokens,
+    cachedInputTokens: params.cachedInputTokens,
+    cachedInputPricePerMillion: resolvedModel.cachedInputPricePerMillion,
     inputPricePerMillion: resolvedModel.inputPricePerMillion,
     outputPricePerMillion: resolvedModel.outputPricePerMillion,
     requestMeta,
@@ -515,6 +524,8 @@ export async function settleReservation(params: {
     inputTokens,
     outputTokens,
     totalTokens: inputTokens + outputTokens,
+    cachedInputTokens: result.cachedInputTokens,
+    cachedInputCost: result.cachedInputCost,
     inputCost: result.inputCost,
     outputCost: result.outputCost,
     totalCost: result.actualCost,
@@ -603,7 +614,8 @@ export function estimateMaxCost(params: {
   // lot. Default to 4096 (covers the vast majority of chat completions)
   // and cap at 8192 to avoid blocking users with healthy balances.
   const effectiveMaxOutput = Math.min(Math.max(maxOutputTokens, 256), 8192);
-  const inputCost = (promptTokens / 1_000_000) * resolvedModel.inputPricePerMillion;
+  const maxRate = Math.max(resolvedModel.inputPricePerMillion, resolvedModel.cachedInputPricePerMillion ?? 0);
+  const inputCost = (promptTokens / 1_000_000) * maxRate;
   const outputCost = (effectiveMaxOutput / 1_000_000) * resolvedModel.outputPricePerMillion;
   const total = inputCost + outputCost;
   // Enforce a minimum reservation so near-zero estimates still hold credits.

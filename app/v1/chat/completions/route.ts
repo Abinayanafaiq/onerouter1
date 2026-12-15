@@ -1,3 +1,4 @@
+import { mergeUsage, type UpstreamUsage } from "@/app/lib/payg";
 import {
   authenticateRequest,
   resolveMasterModel,
@@ -586,8 +587,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
         const encoder = new TextEncoder();
         const decoder = new TextDecoder();
         const reader = upstream.body.getReader();
-        let streamPromptTokens = 0;
-        let streamCompletionTokens = 0;
+        let streamUsage: UpstreamUsage = {};
         let buffer = "";
         // DeepSeek can leak raw DSML tool-call markup into content; turn it
         // back into native tool_calls deltas when the client offered tools.
@@ -603,24 +603,19 @@ async function handleChat(request: Request, live: LiveRequestContext) {
             try {
               while (true) {
                 const { done, value } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
+                buffer += decoder.decode(value, { stream: !done });
+                if (done && buffer) buffer += "\n";
 
                 const lines = buffer.split("\n");
                 buffer = lines.pop() || "";
 
                 for (const line of lines) {
-                  if (line.startsWith("data: ")) {
-                    const data = line.slice(6).trim();
+                  if (line.startsWith("data:")) {
+                    const data = line.slice(5).trim();
                     if (data === "[DONE]") continue;
                     try {
-                      const parsed = JSON.parse(data) as {
-                        usage?: { prompt_tokens?: number; completion_tokens?: number };
-                      };
-                      if (parsed.usage) {
-                        streamPromptTokens = parsed.usage.prompt_tokens || 0;
-                        streamCompletionTokens = parsed.usage.completion_tokens || 0;
-                      }
+                      const parsed = JSON.parse(data) as { usage?: UpstreamUsage };
+                      if (parsed.usage) streamUsage = mergeUsage(streamUsage, parsed.usage);
                     } catch (e) {
                       // skip non-JSON chunks, but log so malformed SSE is visible
                       console.warn(
@@ -632,8 +627,8 @@ async function handleChat(request: Request, live: LiveRequestContext) {
                   }
                   forward(sanitizeStreamErrorLine(line, "[v1/chat]", () => describeRequestShape(body)));
                 }
+                if (done) break;
               }
-              if (buffer) forward(buffer);
             } finally {
               if (dsmlFixer) {
                 for (const out of dsmlFixer.flush()) controller.enqueue(encoder.encode(out + "\n"));
@@ -642,6 +637,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
                 }
               }
               // Settle the reservation against actual usage
+              const { prompt_tokens: streamPromptTokens = 0, completion_tokens: streamCompletionTokens = 0 } = streamUsage;
               if (streamPromptTokens === 0 && streamCompletionTokens === 0) {
                 console.warn(
                   `[v1/chat LEAK SUSPECT] settle 0/0 tokens after ${Date.now() - startedAt}ms — operator may be charged by upstream without user billing`,
@@ -654,6 +650,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
                 reservedAmount: reservation.reservedAmount,
                 resolvedModel,
                 inputTokens: streamPromptTokens,
+                cachedInputTokens: streamUsage.prompt_tokens_details?.cached_tokens,
                 outputTokens: streamCompletionTokens,
                 requestMeta: buildMeta(200),
               });
@@ -736,6 +733,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
         reservedAmount: reservation.reservedAmount,
         resolvedModel,
         inputTokens: promptTokensResp,
+        cachedInputTokens: data.usage?.prompt_tokens_details?.cached_tokens,
         outputTokens: completionTokensResp,
         requestMeta: buildMeta(200),
       });

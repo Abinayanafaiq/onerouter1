@@ -35,6 +35,7 @@ export default async function AdminModelsPage() {
               description: m.description,
               contextWindow: m.contextWindow,
               inputPricePerMillion: Number(m.inputPricePerMillion),
+              cachedInputPricePerMillion: m.cachedInputPricePerMillion?.toNumber() ?? null,
               outputPricePerMillion: Number(m.outputPricePerMillion),
               supportsText: m.supportsText,
               supportsImages: m.supportsImages,

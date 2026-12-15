@@ -14,6 +14,7 @@ export type ModelCardData = {
   description: string | null;
   contextWindow: string | null;
   inputPricePerMillion: number;
+  cachedInputPricePerMillion: number;
   outputPricePerMillion: number;
   supportsText: boolean;
   supportsImages: boolean;
@@ -37,6 +38,7 @@ export function toModelCardData(m: {
   provider: string;
   description: string | null;
   contextWindow: string | null;
+  cachedInputPricePerMillion: number | { toNumber?: () => number } | string | null;
   inputPricePerMillion: number | { toNumber?: () => number } | string;
   outputPricePerMillion: number | { toNumber?: () => number } | string;
   supportsText: boolean;
@@ -52,6 +54,7 @@ export function toModelCardData(m: {
     description: m.description,
     contextWindow: m.contextWindow,
     inputPricePerMillion: toNum(m.inputPricePerMillion),
+    cachedInputPricePerMillion: toNum(m.cachedInputPricePerMillion ?? m.inputPricePerMillion),
     outputPricePerMillion: toNum(m.outputPricePerMillion),
     supportsText: m.supportsText,
     supportsImages: m.supportsImages,
