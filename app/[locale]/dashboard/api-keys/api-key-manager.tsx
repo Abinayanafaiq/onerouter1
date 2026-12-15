@@ -64,11 +64,13 @@ function StatusBadge({ success }: { success: boolean }) {
 }
 
 export function ApiKeyManager({
+  initialCreate = false,
   initialKeys,
   modelOptions,
   providerOptions,
   enabledModels,
 }: {
+  initialCreate?: boolean;
   initialKeys: ApiKeyView[];
   modelOptions: string[];
   providerOptions: string[];
@@ -84,7 +86,7 @@ export function ApiKeyManager({
   const [info, setInfo] = useState<string | null>(null);
 
   // Create modal
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(initialCreate);
   const [form, setForm] = useState({
     name: "",
     expiresAt: "",

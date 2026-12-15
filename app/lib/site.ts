@@ -10,6 +10,7 @@ export function getSiteUrl(): string {
   return "https://9inference.cloud";
 }
 
+export const API_BASE_URL = "https://9inference.cloud/v1";
 export const SITE_NAME = "9inference";
 export const SITE_TAGLINE = "API Model AI Murah — Bayar Per Token";
 export const SITE_DESCRIPTION =

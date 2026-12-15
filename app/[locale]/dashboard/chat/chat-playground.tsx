@@ -53,16 +53,18 @@ function AssistantAvatar() {
 
 export function ChatPlayground({
   models,
+  initialModel,
   initialBalance,
 }: {
   models: ModelInfo[];
+  initialModel?: string;
   initialBalance: number;
 }) {
   const t = useTranslations("Chat");
   const locale = useLocale();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
-  const [model, setModel] = useState(models[0]?.id || "");
+  const [model, setModel] = useState(initialModel ?? models[0]?.id ?? "");
   const [loading, setLoading] = useState(false);
   const [lastBilling, setLastBilling] = useState<BillingInfo | null>(null);
   const [balance, setBalance] = useState(initialBalance);

@@ -58,16 +58,17 @@ function CopyIdButton({ modelId }: { modelId: string }) {
     <button
       type="button"
       onClick={copy}
-      className="group/copy inline-flex max-w-full items-center gap-1.5 rounded-md text-[11px] text-muted-foreground transition hover:text-foreground"
+      className="group/copy inline-flex max-w-full items-center gap-1.5 rounded-md py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+      aria-label={t("cardCopyId") + " " + modelId}
       title={t("cardCopyId")}
     >
-      <span className="truncate font-mono">{modelId}</span>
+      <span className="break-all text-left font-mono">{modelId}</span>
       {copied ? (
-        <svg viewBox="0 0 24 24" fill="none" className="h-3 w-3 shrink-0 text-accent">
+        <svg viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5 shrink-0 text-accent">
           <path d="m5 13 4 4L19 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       ) : (
-        <svg viewBox="0 0 24 24" fill="none" className="h-3 w-3 shrink-0 opacity-50 transition group-hover/copy:opacity-100">
+        <svg viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5 shrink-0 opacity-75 transition group-hover/copy:opacity-100">
           <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" strokeWidth="1.8" />
           <path d="M5 15V5a2 2 0 0 1 2-2h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
@@ -76,117 +77,108 @@ function CopyIdButton({ modelId }: { modelId: string }) {
   );
 }
 
-function PriceCell({ label, rp, locale }: { label: string; rp: number; locale: string }) {
-  return (
-    <div className="min-w-0">
-      <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className="mt-1 flex flex-wrap items-baseline gap-1">
-        <span className="break-all text-sm font-semibold tracking-tight text-foreground tabular-nums">
-          Rp{rp.toLocaleString(locale, { maximumFractionDigits: 4 })}
-        </span>
-        <span className="text-[10px] text-muted-foreground">/1M</span>
-      </div>
-      <div className="mt-0.5 text-[10px] text-muted-foreground/80 tabular-nums">
-        {fmtToksUsd(rp, locale)}
-      </div>
-    </div>
-  );
-}
-
 export function ModelCard({ model }: { model: ModelCardData }) {
   const t = useTranslations("DashModels");
   const locale = useLocale();
   const style = PROVIDER_STYLE[model.provider] ?? DEFAULT_STYLE;
   const caps = capabilityKeys(model);
+  const rates = [
+    { label: t("cardInput"), price: model.inputPricePerMillion },
+    { label: t("cardCachedInput"), price: model.cachedInputPricePerMillion },
+    { label: t("cardOutput"), price: model.outputPricePerMillion },
+  ];
   const brand = brandGroupOf(model.provider + " " + model.name + " " + model.modelId);
 
   return (
-    <div className="glass card-glow group flex flex-col rounded-2xl p-5">
-      {/* Header: avatar + name + provider */}
-      <div className="flex items-start gap-3">
-        <div
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-sm font-bold ${style.avatar}`}
-          aria-hidden
-        >
-          {brand ? (
-            <PackageBrandIcon group={brand} className="h-5 w-5" />
-          ) : (
-            model.provider.charAt(0).toUpperCase()
+    <article className="@container min-w-0 rounded-2xl border bg-card">
+      <div className="grid grid-cols-1 gap-5 p-4 @sm:p-6 @min-[46rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] @min-[46rem]:gap-x-8">
+        <div className="min-w-0">
+          {/* Header: avatar + name + provider */}
+          <div className="flex items-start gap-3">
+            <div
+              className={`flex size-11 shrink-0 items-center justify-center rounded-xl border text-sm font-bold ${style.avatar}`}
+              aria-hidden
+            >
+              {brand ? (
+                <PackageBrandIcon group={brand} className="size-6" />
+              ) : (
+                model.provider.charAt(0).toUpperCase()
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-semibold leading-snug tracking-tight [overflow-wrap:anywhere] @sm:text-xl" title={model.name}>
+                  {model.name}
+                </h3>
+                {model.maintenanceMode && (
+                  <span className="shrink-0 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-400">
+                    {t("cardMaintenance")}
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`} />
+                <span className="mr-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">{model.provider}</span>
+                <CopyIdButton modelId={model.modelId} />
+              </div>
+            </div>
+          </div>
+
+          {model.description && (
+            <p className="mt-4 text-sm [overflow-wrap:anywhere] leading-relaxed text-muted-foreground">
+              {model.description}
+            </p>
           )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h3 className="truncate text-base font-semibold tracking-tight text-foreground" title={model.name}>
-              {model.name}
-            </h3>
-            {model.maintenanceMode && (
-              <span className="shrink-0 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-400">
-                {t("cardMaintenance")}
+
+          {/* Capabilities + context */}
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-foreground/85">
+            {model.contextWindow && (
+              <span className="inline-flex items-center gap-1.5 font-medium tabular-nums">
+                <svg viewBox="0 0 24 24" fill="none" className="h-3 w-3 text-muted-foreground">
+                  <path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+                {t("cardContext")} {model.contextWindow}
               </span>
             )}
-          </div>
-          <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`} />
-            <span className="shrink-0 text-[11px] text-muted-foreground">{model.provider}</span>
-            <span className="shrink-0 text-[11px] text-muted-foreground/40">·</span>
-            <CopyIdButton modelId={model.modelId} />
+            {caps.map((c) => (
+              <span
+                key={c}
+                className="inline-flex items-center gap-1"
+              >
+                <svg viewBox="0 0 24 24" fill="none" className="h-3 w-3 text-accent">
+                  <path d="m5 13 4 4L19 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                {t(c)}
+              </span>
+            ))}
           </div>
         </div>
-      </div>
 
-      {model.description && (
-        <p className="mt-4 line-clamp-2 min-h-[2.5rem] text-xs leading-relaxed text-muted-foreground">
-          {model.description}
-        </p>
-      )}
-
-      {/* Capabilities + context */}
-      <div className="mt-4 flex flex-wrap items-center gap-1.5">
-        {model.contextWindow && (
-          <span className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-foreground tabular-nums">
-            <svg viewBox="0 0 24 24" fill="none" className="h-3 w-3 text-muted-foreground">
-              <path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-            {model.contextWindow} {t("cardContext").toLowerCase()}
-          </span>
-        )}
-        {caps.map((c) => (
-          <span
-            key={c}
-            className="inline-flex items-center gap-1 rounded-md border border-white/[0.06] bg-white/[0.03] px-1.5 py-0.5 text-[10px] font-medium text-foreground/80"
-          >
-            <svg viewBox="0 0 24 24" fill="none" className="h-3 w-3 text-accent">
-              <path d="m5 13 4 4L19 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            {t(c)}
-          </span>
-        ))}
-      </div>
-
-      {/* Pricing */}
-      <div className="mt-auto pt-5">
-        <div className="grid grid-cols-3 divide-x divide-white/[0.06] rounded-xl border border-white/[0.06] bg-white/[0.02]">
-          <div className="min-w-0 px-2 py-3">
-            <PriceCell label={t("cardInput")} rp={model.inputPricePerMillion} locale={locale} />
-          </div>
-          <div className="min-w-0 px-2 py-3">
-            <PriceCell label={t("cardCachedInput")} rp={model.cachedInputPricePerMillion} locale={locale} />
-          </div>
-          <div className="min-w-0 px-2 py-3">
-            <PriceCell label={t("cardOutput")} rp={model.outputPricePerMillion} locale={locale} />
-          </div>
+        <div className="min-w-0 border-t-[1px] border-white/10 pt-4 @min-[46rem]:col-start-2 @min-[46rem]:row-span-2 @min-[46rem]:row-start-1 @min-[46rem]:border-t-0 @min-[46rem]:border-l-[1px] @min-[46rem]:pt-0 @min-[46rem]:pl-8">
+          <h4 className="mb-1 text-sm font-semibold">{t("cardPricing")}</h4>
+          <dl className="divide-y divide-white/[0.07]">
+            {rates.map(({ label, price }) => (
+              <div key={label} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2.5 last:pb-0">
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="ml-auto min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">
+                  <div className="font-semibold tracking-tight">Rp{price.toLocaleString(locale, { maximumFractionDigits: 4 })}</div>
+                  <div className="mt-0.5 text-xs text-muted-foreground">{fmtToksUsd(price, locale)}</div>
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
 
         <Link
-          href="/dashboard/chat"
-          className="group/btn mt-3 flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5 text-xs font-medium text-foreground transition hover:border-accent/40 hover:bg-accent/10 hover:text-accent"
+          href={{ pathname: "/dashboard/chat", query: { model: model.modelId } }}
+          className="inline-flex items-center justify-center gap-2 self-end rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-background transition-colors hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent @min-[46rem]:justify-self-start"
         >
-          {t("cardTryPlayground")}
-          <svg viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5 transition group-hover/btn:translate-x-0.5">
-            <path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <svg viewBox="0 0 24 24" fill="none" className="size-4" aria-hidden>
+            <path d="M6 4.8a1 1 0 0 1 1.52-.85l12 7.2a1 1 0 0 1 0 1.7l-12 7.2A1 1 0 0 1 6 19.2Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
           </svg>
+          {t("cardTryPlayground")}
         </Link>
       </div>
-    </div>
+    </article>
   );
 }

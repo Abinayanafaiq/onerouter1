@@ -7,7 +7,7 @@ import { ApiKeyManager } from "./api-key-manager";
 
 export const dynamic = "force-dynamic";
 
-export default async function ApiKeysPage() {
+export default async function ApiKeysPage({ searchParams }: { searchParams: Promise<{ create?: string }> }) {
   const session = await auth();
   const t = await getTranslations("ApiKeys");
   const userId = (session?.user as { id?: string })?.id;
@@ -28,6 +28,7 @@ export default async function ApiKeysPage() {
         </p>
       </div>
       <ApiKeyManager
+        initialCreate={(await searchParams).create === "1"}
         initialKeys={keys}
         modelOptions={filterOptions.models}
         providerOptions={filterOptions.providers}

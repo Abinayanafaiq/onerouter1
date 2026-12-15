@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/app/lib/site";
 import type { ReactNode } from "react";
 import { getTranslations } from "next-intl/server";
 import { getAvailableModels } from "@/app/lib/models";
@@ -7,7 +8,6 @@ import { DocsTabs } from "@/app/components/docs-tabs";
 
 export const dynamic = "force-dynamic";
 
-const API_BASE_URL = "https://9inference.cloud/v1";
 const PACKAGE_BASE_URL = "https://9inference.cloud/v1/package";
 
 // Custom-provider models are text-only in OpenCode unless `modalities.input`

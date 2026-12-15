@@ -9,7 +9,7 @@ import { NoApiKey } from "./no-api-key";
 
 export const dynamic = "force-dynamic";
 
-export default async function ChatPage() {
+export default async function ChatPage({ searchParams }: { searchParams: Promise<{ model?: string }> }) {
   const session = await auth();
   const userId = (session?.user as { id?: string })?.id;
   if (!userId) return null;
@@ -18,6 +18,8 @@ export default async function ChatPage() {
 
   const wallet = await getOrCreateWallet(userId);
   const models = await getAvailableModels();
+  const requested = (await searchParams).model;
+  const initialModel = models.find((m) => m.modelId === requested)?.modelId;
   const balance = Number(wallet.balance);
 
   // Count all keys and active keys for diagnostics.
@@ -103,6 +105,8 @@ export default async function ChatPage() {
         </div>
       ) : (
         <ChatPlayground
+          key={initialModel}
+          initialModel={initialModel}
           models={models.map((m) => ({
             id: m.modelId,
             name: m.name,
