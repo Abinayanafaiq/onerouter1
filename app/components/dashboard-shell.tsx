@@ -75,6 +75,9 @@ const NAV_MAIN_DEFS = [
       </svg>
     ),
   },
+];
+
+const NAV_BILLING_DEFS = [
   {
     key: "buyPackage" as const,
     href: "/dashboard/beli-paket",
@@ -198,20 +201,14 @@ function NavList({
             key={item.href}
             href={item.href}
             onClick={onNavigate}
-            className={`group relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-200 ${
+            aria-current={active ? "page" : undefined}
+            className={`group flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors ${
               active
-                ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground hover:bg-white/[0.03]"
+                ? "bg-[#ffab74]/10 text-[#ffc198]"
+                : "text-stone-300 hover:text-white hover:bg-white/[0.04]"
             }`}
           >
-            {active && (
-              <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-accent shadow-[0_0_12px_var(--accent-glow)]" />
-            )}
-            <span
-              className={`shrink-0 transition-colors duration-200 ${
-                active ? "text-accent" : "text-muted-foreground group-hover:text-foreground"
-              }`}
-            >
+            <span className={active ? "text-[#ffae77]" : "text-stone-400 group-hover:text-white"}>
               {item.icon}
             </span>
             <span className="truncate">{item.label}</span>
@@ -257,7 +254,6 @@ export function DashboardShell({
     href: d.href,
     icon: d.icon,
     unread: d.key === "announcements" ? unreadAnnouncements : undefined,
-    badge: d.key === "buyPlan" ? t("soonBadge") : undefined,
   }));
   const navSecondary: NavItem[] = NAV_SECONDARY_DEFS.map((d) => ({
     label: t(d.key),
@@ -277,7 +273,7 @@ export function DashboardShell({
       />
 
       {/* Sidebar (desktop) */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-white/[0.06] bg-[#070708] lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-white/[0.06] bg-[#101011] lg:flex">
         <SidebarContent
           pathname={pathname}
           userName={userName}
@@ -299,7 +295,7 @@ export function DashboardShell({
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="absolute inset-y-0 left-0 flex w-64 flex-col border-r border-white/10 bg-[#070708] animate-fade-up">
+          <aside className="absolute inset-y-0 left-0 flex w-64 flex-col border-r border-white/10 bg-[#101011] animate-fade-up">
             <SidebarContent
               pathname={pathname}
               userName={userName}
@@ -474,6 +470,12 @@ function SidebarContent({
   signOutLabel: string;
 }) {
   const t = useTranslations("Dashboard");
+  const navBilling: NavItem[] = NAV_BILLING_DEFS.map((item) => ({
+    label: t(item.key),
+    href: item.href,
+    icon: item.icon,
+    badge: item.key === "buyPlan" ? t("soonBadge") : undefined,
+  }));
   return (
     <>
       {/* Brand */}
@@ -484,13 +486,18 @@ function SidebarContent({
       </div>
 
       {/* Nav */}
-      <div className="flex-1 overflow-y-auto px-3 py-4">
-        <div className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+      <div className="flex-1 overflow-y-auto px-3 py-5">
+        <div className="mb-2 px-3 text-xs font-medium text-stone-400">
           {t("platform")}
         </div>
         <NavList items={navMain} pathname={pathname} onNavigate={onNavigate} />
 
-        <div className="mb-2 mt-6 px-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+        <div className="mx-3 mt-4 mb-2 border-t border-white/[0.08] pt-4 text-xs font-medium text-stone-400">
+          {t("packagesAndBilling")}
+        </div>
+        <NavList items={navBilling} pathname={pathname} onNavigate={onNavigate} />
+
+        <div className="mx-3 mt-4 mb-2 border-t border-white/[0.08] pt-4 text-xs font-medium text-stone-400">
           {t("resources")}
         </div>
         <NavList items={navSecondary} pathname={pathname} onNavigate={onNavigate} />
@@ -503,7 +510,7 @@ function SidebarContent({
               rel="noopener noreferrer"
               className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-[12px] font-medium text-foreground transition hover:border-white/20 hover:bg-white/[0.06]"
             >
-              <svg viewBox="0 0 24 24" fill="none" className="h-[18px] w-[18px] text-accent">
+              <svg viewBox="0 0 24 24" fill="none" className="h-[18px] w-[18px] text-[#ffae77]">
                 <path d="m21.5 4.5-3 15a1.5 1.5 0 0 1-2.2 1L11 17l-2.5 2.5a.8.8 0 0 1-1.4-.6V15l9-8-11 7L2 12.5a1 1 0 0 1 .1-1.9l18.5-7a1 1 0 0 1 1 1Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
               </svg>
               <span>{t("telegramGroup")}</span>
@@ -516,19 +523,9 @@ function SidebarContent({
       </div>
 
       {/* Status footer */}
-      <div className="border-t border-white/[0.06] p-3">
-        <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
-            </span>
-            <span className="text-[11px] font-medium text-foreground">{systemsOk}</span>
-          </div>
-          <div className="mt-1.5 text-[10px] text-muted-foreground">
-            {systemsDetail}
-          </div>
-        </div>
+      <div title={systemsDetail} className="flex items-center gap-2.5 border-t border-white/[0.06] px-6 py-4 text-xs text-stone-400">
+        <span className="size-1.5 shrink-0 rounded-full bg-emerald-300" />
+        {systemsOk}
       </div>
     </>
   );

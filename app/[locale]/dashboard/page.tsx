@@ -6,7 +6,7 @@ import { TOKS_LABEL, idrToToks, idrToUsd } from "@/app/lib/constants";
 import { getTranslations, getLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { AnimatedCounter } from "@/app/components/animated-counter";
-import { ModelCard } from "@/app/components/model-card";
+import { PaygSimulator } from "./payg-simulator";
 import { toModelCardData } from "@/app/lib/model-card-data";
 import { RevealKey } from "./reveal-key";
 import { getAllPackages } from "@/app/lib/packages";
@@ -272,7 +272,6 @@ export default async function DashboardPage() {
       ? "text-amber-400 border-amber-500/30 bg-amber-500/10"
       : "text-accent border-accent/30 bg-accent/10";
 
-  const featuredModels = availableModels.slice(0, 3).map(toModelCardData);
   const availablePromos = promoPackages.filter((pkg) => pkg.isPromo && pkg.stock > 0);
 
   return (
@@ -543,34 +542,7 @@ export default async function DashboardPage() {
         </div>
       </section>
 
-      {/* Model marketplace preview */}
-      <section className="animate-fade-up-delay-3">
-        <div className="mb-4 flex items-end justify-between">
-          <div>
-            <h2 className="text-lg font-semibold tracking-tight">{t("modelsTitle")}</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {t("modelsAvailable", { count: availableModels.length })}
-            </p>
-          </div>
-          <Link
-            href="/dashboard/models"
-            className="text-xs font-medium text-muted-foreground transition hover:text-foreground"
-          >
-            {t("browseAll")}
-          </Link>
-        </div>
-        {featuredModels.length === 0 ? (
-          <div className="glass rounded-2xl p-10 text-center text-sm text-muted-foreground">
-            {t("noModels")}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]">
-            {featuredModels.map((m) => (
-              <ModelCard key={m.id} model={m} />
-            ))}
-          </div>
-        )}
-      </section>
+      <PaygSimulator models={availableModels.map(toModelCardData)} />
 
       {/* API Keys + Recent transactions */}
       <section className="grid gap-4 lg:grid-cols-2">
