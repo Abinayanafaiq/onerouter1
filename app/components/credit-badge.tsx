@@ -66,22 +66,24 @@ export function CreditBadge({ initialToks }: { initialToks: number }) {
   return (
     <Link
       href="/dashboard/wallet"
-      className={`flex items-center gap-1.5 border rounded-full px-3 py-1 text-xs font-medium transition ${
-        isEmpty
-          ? "border-red-500/40 bg-red-500/10 text-red-500 hover:bg-red-500/20"
-          : "border-green-500/30 bg-green-500/10 text-green-500 hover:bg-green-500/20"
+      className={`focus-ring flex min-h-10 items-center gap-1.5 rounded-md font-sans transition-colors ${
+        isEmpty ? "text-red-300 hover:text-red-200" : "text-white hover:text-[#ffae77]"
       }`}
       title={t("title")}
+      aria-busy={loading}
     >
-      <span
-        className={`w-1.5 h-1.5 rounded-full ${
-          isEmpty ? "bg-red-500" : "bg-green-500"
-        } ${loading ? "animate-pulse" : ""}`}
-      />
-      <span className="font-mono">
+      <svg
+        viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
+        aria-hidden="true"
+        className={`mr-0.5 hidden size-[18px] sm:block ${isEmpty ? "text-red-300" : "text-[#ffae77]"} ${loading ? "motion-safe:animate-pulse" : ""}`}
+      >
+        <ellipse cx="12" cy="5.4" rx="8.6" ry="3.2" />
+        <path d="M3.4 5.4v13c0 4.6 17.2 4.6 17.2 0v-13M3.4 12c0 4.5 17.2 4.5 17.2 0" />
+      </svg>
+      <span className="text-sm font-semibold tracking-[-0.025em] tabular-nums sm:text-base">
         {toks.toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
       </span>
-      <span>{TOKS_LABEL}</span>
+      <span className="text-[11px] font-medium tracking-wide opacity-80 sm:text-xs">{TOKS_LABEL}</span>
     </Link>
   );
 }

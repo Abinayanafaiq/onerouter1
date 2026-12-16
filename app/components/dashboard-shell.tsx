@@ -159,6 +159,27 @@ function initials(name: string): string {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
+function DashboardLogo({ compact = false }: { compact?: boolean }) {
+  return (
+    <span className={`inline-flex items-center text-white ${compact ? "gap-1.5 text-base" : "gap-2.5 text-[21px]"}`}>
+      <svg viewBox="0 0 29 29" className={compact ? "size-[18px]" : "size-6"} aria-hidden="true">
+        {Array.from({ length: 9 }, (_, i) => (
+          <rect
+            key={i}
+            x={i === 2 ? 22 : (i % 3) * 10}
+            y={i === 2 ? 0 : Math.floor(i / 3) * 10 + 2}
+            width="7" height="7" rx="1.3"
+            fill={i === 2 ? "#fff3e6" : "#ffae77"}
+          />
+        ))}
+      </svg>
+      <span className={`font-mono font-semibold tracking-[-0.055em] ${compact ? "@max-[118px]:hidden" : ""}`}>
+        <span className="font-sans">9</span>inference
+      </span>
+    </span>
+  );
+}
+
 function NavList({
   items,
   pathname,
@@ -225,6 +246,7 @@ export function DashboardShell({
   signOutAction: () => Promise<void>;
 }) {
   const t = useTranslations("Dashboard");
+  const common = useTranslations("Common");
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -298,40 +320,43 @@ export function DashboardShell({
       {/* Main column */}
       <div className="relative z-10 lg:pl-60">
         {/* Topbar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-white/[0.06] bg-background/80 px-4 backdrop-blur-xl sm:px-6">
-          {/* Mobile menu */}
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-white/[0.08] bg-[#161514] px-3 sm:gap-4 sm:px-6">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 text-muted-foreground hover:text-foreground lg:hidden"
+            className="focus-ring -ml-1.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-stone-300 hover:bg-white/5 hover:text-white lg:hidden"
             aria-label={t("openMenu")}
           >
-            <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5">
+            <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
               <path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
             </svg>
           </button>
-
-          {/* Brand (mobile) */}
-          <Link href="/dashboard" aria-label="9inference" className="flex shrink-0 items-center lg:hidden">
-            <img
-              src="/ChatGPT%20Image%20Oct%201%2C%202026%2C%2012_18_30%20AM.png"
-              alt="9inference"
-              width={120}
-              height={42}
-              className="h-auto w-24 sm:w-30"
-            />
-          </Link>
-
-          {/* Org context (desktop) */}
-          <div className="hidden items-center gap-2 lg:flex">
-            <span className="text-[13px] font-medium text-foreground/90">{t("workspace")}</span>
-            <span className="rounded-md border border-white/10 bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-muted-foreground">{t("productionBadge")}</span>
+          <div className="@container min-w-5 flex-1 lg:hidden">
+            <Link href="/dashboard" aria-label="9inference" className="focus-ring flex min-h-10 w-fit items-center rounded">
+              <DashboardLogo compact />
+            </Link>
           </div>
 
-          <div className="ml-auto flex items-center gap-2 sm:gap-3">
-            <LanguageSwitcher />
-            {/* Token balance */}
+          <div className="hidden flex-col gap-0.5 lg:flex">
+            <span className="text-sm font-semibold tracking-tight">{t("workspace")}</span>
+            <span className="flex items-center gap-1.5 text-xs text-stone-300">
+              <span className="size-1.5 rounded-full bg-[#ff9c60]" />
+              {t("productionBadge")}
+            </span>
+          </div>
+
+          <div className="ml-auto flex items-center gap-2 sm:gap-4">
             <CreditBadge initialToks={initialToks} />
+            <Link
+              href="/dashboard/wallet#topup"
+              className="focus-ring hidden h-9 items-center rounded-lg bg-[#ffae77] px-3.5 text-[13px] font-semibold text-[#231508] transition-colors hover:bg-[#ffc396] sm:inline-flex"
+            >
+              {common("topUp")}
+            </Link>
+            <div className="hidden items-center gap-4 sm:flex">
+              <span className="h-5 w-px bg-white/15" />
+              <LanguageSwitcher compact />
+            </div>
 
             {/* Notifications */}
             <AnnouncementBell
@@ -341,24 +366,49 @@ export function DashboardShell({
             />
 
             {/* Profile */}
-            <div className="relative">
+            <div
+              className="relative"
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && profileOpen) {
+                  setProfileOpen(false);
+                  event.currentTarget.querySelector("button")?.focus();
+                }
+              }}
+            >
               <button
                 type="button"
                 onClick={() => setProfileOpen((v) => !v)}
-                className="flex items-center gap-2 rounded-lg border border-white/10 px-1.5 py-1 transition hover:border-white/20 focus-ring"
+                aria-label={t("profile")}
+                aria-expanded={profileOpen}
+                className="focus-ring flex h-10 items-center gap-2 rounded-lg text-stone-400 hover:text-white"
               >
-                <span className="grid h-7 w-7 place-items-center rounded-md bg-gradient-to-br from-accent/80 to-[#6366F1]/80 text-[11px] font-bold text-black">
+                <span className="grid size-8 place-items-center rounded-lg border border-[#51453b] bg-[#35312e] text-xs font-semibold text-[#ffd7b9] sm:size-[34px]">
                   {initials(userName)}
                 </span>
-                <span className="hidden text-xs text-muted-foreground sm:inline">{userEmail}</span>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={`hidden size-3.5 sm:block ${profileOpen ? "rotate-180" : ""}`}>
+                  <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button>
               {profileOpen && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setProfileOpen(false)} />
-                  <div className="absolute right-0 z-20 mt-2 w-56 overflow-hidden rounded-xl border border-white/10 bg-[#0b0b0f] shadow-2xl animate-fade-up">
+                  <div className="absolute right-0 z-20 mt-2 w-64 overflow-hidden rounded-xl border border-white/10 bg-[#161514] shadow-2xl animate-fade-up">
                     <div className="border-b border-white/[0.06] px-3 py-3">
                       <div className="truncate text-xs font-medium text-foreground">{userName}</div>
-                      <div className="truncate text-[11px] text-muted-foreground">{userEmail}</div>
+                      <div className="mt-1 text-xs text-stone-400 [overflow-wrap:anywhere]">{userEmail}</div>
+                    </div>
+                    <div className="flex items-center justify-between border-b border-white/[0.06] px-3 py-2 text-xs sm:hidden">
+                      {common("language")}
+                      <LanguageSwitcher />
+                    </div>
+                    <div className="p-1.5 sm:hidden">
+                      <Link
+                        href="/dashboard/wallet#topup"
+                        onClick={() => setProfileOpen(false)}
+                        className="block rounded-lg bg-[#ffae77] px-2.5 py-2 text-center text-xs font-semibold text-[#231508]"
+                      >
+                        {common("topUp")}
+                      </Link>
                     </div>
                     <div className="p-1.5">
                       <Link
@@ -427,15 +477,9 @@ function SidebarContent({
   return (
     <>
       {/* Brand */}
-      <div className="flex h-14 items-center border-b border-white/[0.06] px-4">
-        <Link href="/dashboard" onClick={onNavigate} aria-label="9inference" className="inline-flex items-center">
-          <img
-            src="/ChatGPT%20Image%20Oct%201%2C%202026%2C%2012_18_30%20AM.png"
-            alt="9inference"
-            width={144}
-            height={50}
-            className="h-auto w-36"
-          />
+      <div className="flex h-16 shrink-0 items-center border-b border-white/[0.08] bg-[#161514] px-6">
+        <Link href="/dashboard" onClick={onNavigate} aria-label="9inference" className="focus-ring inline-flex items-center rounded">
+          <DashboardLogo />
         </Link>
       </div>
 

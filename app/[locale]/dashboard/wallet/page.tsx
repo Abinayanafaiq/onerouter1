@@ -278,7 +278,7 @@ export default async function WalletPage() {
       {/* Two-column main layout */}
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         {/* LEFT 70% — Top Up */}
-        <div className="glass card-hover rounded-[24px] p-6 sm:p-8">
+        <div id="topup" className="glass card-hover scroll-mt-20 rounded-[24px] p-6 sm:p-8">
           <div className="mb-7">
             <h2 className="text-xl font-bold tracking-tight">{t("topUpTitle")}</h2>
             <p className="mt-1.5 text-sm text-muted-foreground">

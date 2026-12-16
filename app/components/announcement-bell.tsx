@@ -70,10 +70,10 @@ export function AnnouncementBell({
   return (
     <Link
       href="/dashboard/pengumuman"
-      className={`relative inline-flex h-9 w-9 items-center justify-center rounded-lg border transition focus-ring ${
+      className={`focus-ring relative inline-flex size-9 items-center justify-center rounded-lg transition-colors hover:bg-white/5 ${
         hasUnread
-          ? "border-red-500/40 bg-red-500/10 text-red-300 hover:text-red-200"
-          : "border-white/10 text-muted-foreground hover:text-foreground"
+          ? "text-red-300 hover:text-red-200"
+          : "text-stone-300 hover:text-white"
       }`}
       aria-label={title}
       title={title}
@@ -83,7 +83,7 @@ export function AnnouncementBell({
       </svg>
       {/* Bungkus terpisah: UnreadBadge sendiri `relative`, jadi posisi absolut harus di luar. */}
       {hasUnread && (
-        <span className="pointer-events-none absolute -right-2 -top-2 flex">
+        <span className="pointer-events-none absolute -right-1 -top-1 flex">
           <UnreadBadge count={unread} />
         </span>
       )}
