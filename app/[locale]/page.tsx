@@ -694,7 +694,7 @@ function SlabStrip() {
 /** Status model: kotak hijau = aktif, kotak kosong = pemeliharaan. */
 function ModelStatus({ maintenance, tc }: { maintenance: boolean; tc: (key: string) => string }) {
   return (
-    <span className={`lp-mono inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.04em] ${maintenance ? "text-muted-foreground" : "text-foreground"}`}>
+    <span className={`inline-flex items-center gap-2 text-xs font-medium ${maintenance ? "text-muted-foreground" : "text-foreground"}`}>
       <span
         aria-hidden
         className={`h-2 w-2 ${maintenance ? "border border-[var(--lp-sage)]" : "bg-[var(--lp-green)]"}`}
@@ -724,12 +724,18 @@ function PremiumPricingTable({
   }
   const nf = (n: number) => n.toLocaleString(isEn ? "en-US" : "id-ID", { maximumFractionDigits: 4 });
   const toks = (n: number) => (n / 1000).toLocaleString(isEn ? "en-US" : "id-ID", { maximumFractionDigits: 4 });
-  const cacheLabel = isEn ? "Cached input" : "Cache input";
-  const perM = isEn ? "/ 1M tokens" : "/ 1 juta token";
-  const th = "lp-mono px-5 py-3 text-[11px] font-normal uppercase tracking-[0.04em] text-black";
+  const rates = [
+    { label: "Input", key: "inputPricePerMillion" },
+    { label: isEn ? "Cached input" : "Cache input", key: "cachedInputPricePerMillion" },
+    { label: "Output", key: "outputPricePerMillion" },
+  ] as const;
+  const perM = isEn ? "per 1M tokens" : "per 1 juta token";
+  const th = "px-2 py-3 text-[13px] font-semibold text-[var(--lp-ink-2)] lg:px-5";
+  const modelName = "text-[15px] font-semibold tracking-[-0.015em] text-foreground underline-offset-4 hover:underline";
+  const price = "text-[15px] font-semibold tracking-[-0.015em] tabular-nums text-foreground";
 
   return (
-    <div className="border">
+    <div className="border [font-family:var(--font-geist-sans),sans-serif]">
       {/* HP: daftar ringkas, tanpa scroll horizontal */}
       <ul className="md:hidden">
         {models.map((m) => (
@@ -738,30 +744,24 @@ function PremiumPricingTable({
               <div className="min-w-0">
                 <Link
                   href={`/models/${encodeURIComponent(m.modelId)}`}
-                  className="block truncate text-[15px] text-foreground"
+                  className={`block [overflow-wrap:anywhere] ${modelName}`}
                 >
                   {m.name}
                 </Link>
-                <div className="mt-0.5 text-[12px] text-muted-foreground">
+                <div className="mt-0.5 text-[13px] text-muted-foreground">
                   {m.provider}
                   {m.contextWindow ? <span> · {m.contextWindow}</span> : null}
                 </div>
               </div>
               {m.maintenanceMode && <ModelStatus maintenance tc={tc} />}
             </div>
-            <dl className="mt-3 grid grid-cols-3 gap-2 text-[13px] [overflow-wrap:anywhere]">
-              <div>
-                <dt className="lp-label">Input</dt>
-                <dd className="mt-1 font-mono text-foreground">Rp{nf(m.inputPricePerMillion)}</dd>
-              </div>
-              <div>
-                <dt className="lp-label">{cacheLabel}</dt>
-                <dd className="mt-1 font-mono text-foreground">Rp{nf(m.cachedInputPricePerMillion)}</dd>
-              </div>
-              <div>
-                <dt className="lp-label">Output</dt>
-                <dd className="mt-1 font-mono text-foreground">Rp{nf(m.outputPricePerMillion)}</dd>
-              </div>
+            <dl className="mt-3 grid grid-cols-3 gap-2 [overflow-wrap:anywhere]">
+              {rates.map(({ label, key }) => (
+                <div key={key}>
+                  <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+                  <dd className={`mt-1 ${price}`}>Rp{nf(m[key])}</dd>
+                </div>
+              ))}
             </dl>
           </li>
         ))}
@@ -775,39 +775,38 @@ function PremiumPricingTable({
               <th className={th}>Model</th>
               <th className={th}>Provider</th>
               <th className={th}>{isEn ? "Context" : "Konteks"}</th>
-              <th className={`${th} text-right`}>Input {perM}</th>
-              <th className={`${th} text-right`}>{cacheLabel} {perM}</th>
-              <th className={`${th} text-right`}>Output {perM}</th>
+              {rates.map(({ label, key }) => (
+                <th key={key} className={`${th} text-right whitespace-nowrap`}>
+                  {label}
+                  <span className="block text-xs font-normal text-muted-foreground">{perM}</span>
+                </th>
+              ))}
               <th className={`${th} text-right`}>Status</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="[&_td]:px-2 [&_td]:py-4 lg:[&_td]:px-5">
             {models.map((m) => (
               <tr key={m.id} className="border-b transition-colors hover:bg-[var(--lp-pale)]">
-                <td className="px-5 py-4">
+                <td className="[overflow-wrap:anywhere]">
                   <Link
                     href={`/models/${encodeURIComponent(m.modelId)}`}
-                    className="text-[15px] text-foreground underline-offset-4 hover:underline"
+                    className={modelName}
                   >
                     {m.name}
                   </Link>
-                  <code className="mt-0.5 block text-[11px] text-muted-foreground">{m.modelId}</code>
+                  {m.name !== m.modelId && (
+                    <code className="mt-0.5 block text-xs text-muted-foreground">{m.modelId}</code>
+                  )}
                 </td>
-                <td className="px-5 py-4 text-[13px] text-muted-foreground">{m.provider}</td>
-                <td className="px-5 py-4 font-mono text-[12px] text-muted-foreground">{m.contextWindow || "—"}</td>
-                <td className="px-5 py-4 text-right">
-                  <div className="font-mono text-foreground">Rp{nf(m.inputPricePerMillion)}</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{toks(m.inputPricePerMillion)} TOKS</div>
-                </td>
-                <td className="px-5 py-4 text-right">
-                  <div className="font-mono text-foreground">Rp{nf(m.cachedInputPricePerMillion)}</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{toks(m.cachedInputPricePerMillion)} TOKS</div>
-                </td>
-                <td className="px-5 py-4 text-right">
-                  <div className="font-mono text-foreground">Rp{nf(m.outputPricePerMillion)}</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{toks(m.outputPricePerMillion)} TOKS</div>
-                </td>
-                <td className="px-5 py-4 text-right">
+                <td className="text-muted-foreground">{m.provider}</td>
+                <td className="text-muted-foreground tabular-nums">{m.contextWindow || "—"}</td>
+                {rates.map(({ key }) => (
+                  <td key={key} className="text-right whitespace-nowrap">
+                    <div className={price}>Rp{nf(m[key])}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">{toks(m[key])} TOKS</div>
+                  </td>
+                ))}
+                <td className="text-right">
                   <ModelStatus maintenance={m.maintenanceMode} tc={tc} />
                 </td>
               </tr>
