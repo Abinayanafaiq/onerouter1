@@ -17,7 +17,7 @@ import {
   AuthError,
   AuthSubmit,
   AuthNotice,
-  authInputClass,
+  authCodeClass,
   authLabelClass,
 } from "@/app/components/auth-shell";
 
@@ -70,7 +70,7 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      title={t("resetTitle")}
+      title={step === 2 ? t("codeTitle") : t("resetTitle")}
       subtitle={
         step === 1
           ? t("resetSubtitle")
@@ -81,7 +81,7 @@ export default function ForgotPasswordPage() {
       footer={
         <>
           {t("rememberPassword")}{" "}
-          <Link href="/login" className="text-foreground font-medium hover:text-[#b8ff45] transition">
+          <Link href="/login">
             {t("loginLink")}
           </Link>
         </>
@@ -108,7 +108,7 @@ export default function ForgotPasswordPage() {
               placeholder={t("emailPlaceholder")}
             />
           </div>
-          <TurnstileWidget className="flex justify-center" />
+          <TurnstileWidget className="flex flex-col items-center" />
           <AuthError message={codeState?.error} />
           <AuthSubmit pending={codePending} pendingLabel={tc("loading")} label={t("sendCodeButton")} />
         </form>
@@ -131,13 +131,13 @@ export default function ForgotPasswordPage() {
               autoComplete="one-time-code"
               maxLength={6}
               placeholder={t("codePlaceholder")}
-              className={`${authInputClass} h-14 text-center text-2xl tracking-[0.5em] font-mono`}
+              className={authCodeClass}
             />
           </div>
 
           <AuthNotice>
             {t.rich("spamNotice", {
-              b: (chunks) => <strong className="text-amber-200">{chunks}</strong>,
+              b: (chunks) => <strong>{chunks}</strong>,
             })}
           </AuthNotice>
 
@@ -146,7 +146,7 @@ export default function ForgotPasswordPage() {
           <button
             type="button"
             onClick={() => setStep(1)}
-            className="w-full py-1.5 text-sm text-muted-foreground hover:text-foreground transition"
+            className="w-full py-1.5 text-sm text-[#2045dc] hover:underline"
           >
             {t("changeEmail")}
           </button>

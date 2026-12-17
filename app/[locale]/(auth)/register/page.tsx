@@ -17,7 +17,7 @@ import {
   AuthError,
   AuthSubmit,
   AuthNotice,
-  authInputClass,
+  authCodeClass,
   authLabelClass,
 } from "@/app/components/auth-shell";
 
@@ -68,7 +68,7 @@ export default function RegisterPage() {
 
   return (
     <AuthShell
-      title={t("registerTitle")}
+      title={step === 1 ? t("registerTitle") : step === 2 ? t("codeTitle") : t("profileTitle")}
       subtitle={
         step === 1
           ? t("registerSubtitle")
@@ -79,7 +79,7 @@ export default function RegisterPage() {
       footer={
         <>
           {t("hasAccount")}{" "}
-          <Link href="/login" className="text-foreground font-medium hover:text-[#b8ff45] transition">
+          <Link href="/login">
             {t("loginLink")}
           </Link>
         </>
@@ -106,7 +106,7 @@ export default function RegisterPage() {
               placeholder={t("emailPlaceholder")}
             />
           </div>
-          <TurnstileWidget className="flex justify-center" />
+          <TurnstileWidget className="flex flex-col items-center" />
           <AuthError message={codeState?.error} />
           <AuthSubmit pending={codePending} pendingLabel={tc("loading")} label={t("sendCodeButton")} />
         </form>
@@ -129,7 +129,7 @@ export default function RegisterPage() {
               autoComplete="one-time-code"
               maxLength={6}
               placeholder={t("codePlaceholder")}
-              className={`${authInputClass} h-14 text-center text-2xl tracking-[0.5em] font-mono`}
+              className={authCodeClass}
             />
           </div>
 
@@ -137,7 +137,7 @@ export default function RegisterPage() {
               terutama dari domain baru. */}
           <AuthNotice>
             {t.rich("spamNotice", {
-              b: (chunks) => <strong className="text-amber-200">{chunks}</strong>,
+              b: (chunks) => <strong>{chunks}</strong>,
             })}
           </AuthNotice>
 
@@ -146,7 +146,7 @@ export default function RegisterPage() {
           <button
             type="button"
             onClick={() => setStep(1)}
-            className="w-full py-1.5 text-sm text-muted-foreground hover:text-foreground transition"
+            className="w-full py-1.5 text-sm text-[#2045dc] hover:underline"
           >
             {t("changeEmail")}
           </button>
@@ -165,7 +165,7 @@ export default function RegisterPage() {
           </div>
           <div>
             <label htmlFor="password" className={authLabelClass}>
-              {tc("password")}
+              {t("stepPassword")}
             </label>
             <PasswordInput
               id="password"
@@ -177,7 +177,7 @@ export default function RegisterPage() {
           </div>
           <div>
             <label htmlFor="confirm" className={authLabelClass}>
-              {tc("confirmPassword")}
+              {t("confirmPassword")}
             </label>
             <PasswordInput
               id="confirm"
@@ -192,10 +192,10 @@ export default function RegisterPage() {
         </form>
       )}
 
-      <p className="text-[11px] text-center text-neutral-500 mt-6 pt-5 border-t border-white/[0.06] leading-relaxed">
+      <p className="mt-4 text-center text-xs leading-relaxed text-[#606574]">
         {tt.rich("agreeRegister", {
           link: (chunks) => (
-            <Link href="/terms" className="text-neutral-300 font-medium hover:text-[#b8ff45] transition">
+            <Link href="/terms">
               {chunks}
             </Link>
           ),

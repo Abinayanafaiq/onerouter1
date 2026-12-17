@@ -80,7 +80,7 @@ export default function LoginPage() {
       footer={
         <>
           {t("noAccount")}{" "}
-          <Link href="/register" className="text-foreground font-medium hover:text-[#b8ff45] transition">
+          <Link href="/register">
             {t("registerLink")}
           </Link>
         </>
@@ -108,12 +108,12 @@ export default function LoginPage() {
             </div>
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label htmlFor="password" className="text-[13px] font-medium text-neutral-300">
-                  {tc("password")}
+                <label htmlFor="password" className="text-[13px] font-medium">
+                  {t("stepPassword")}
                 </label>
                 <Link
                   href="/forgot-password"
-                  className="text-[13px] font-medium text-[#b8ff45]/80 hover:text-[#b8ff45] transition"
+                  className="text-[13px]"
                 >
                   {t("forgotPassword")}
                 </Link>
@@ -135,11 +135,11 @@ export default function LoginPage() {
             populated from the captured step-1 state. */}
         {needs2FA && (
           <>
-            <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-3 space-y-1">
-              <p className="text-xs font-semibold text-amber-300">
+            <div className="rounded-lg bg-amber-50 px-3.5 py-3 space-y-1">
+              <p className="text-xs font-semibold text-amber-800">
                 {t("admin2FAHeader")}
               </p>
-              <p className="text-sm text-foreground">{question}</p>
+              <p className="text-sm text-amber-950">{question}</p>
             </div>
             <input type="hidden" name="email" value={emailValue} />
             <input type="hidden" name="password" value={passwordValue} />
@@ -172,7 +172,7 @@ export default function LoginPage() {
             already passed. Step 2 reuses the token via hidden input. */}
         {!needs2FA && (
           <TurnstileWidget
-            className="flex justify-center"
+            className="flex flex-col items-center"
             onVerified={(token) => {
               turnstileTokenRef.current = token;
             }}

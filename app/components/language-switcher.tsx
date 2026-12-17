@@ -6,7 +6,7 @@ import { useTransition } from "react";
 import type { AppLocale } from "@/i18n/routing";
 import { LOCALE_COOKIE } from "@/i18n/locale";
 
-export function LanguageSwitcher({ className = "", compact = false }: { className?: string; compact?: boolean }) {
+export function LanguageSwitcher({ className = "", compact = false, light = false }: { className?: string; compact?: boolean; light?: boolean }) {
   const locale = useLocale() as AppLocale;
   const t = useTranslations("Common");
   const pathname = usePathname();
@@ -24,13 +24,14 @@ export function LanguageSwitcher({ className = "", compact = false }: { classNam
 
   if (compact) {
     return (
-      <label className={`relative flex h-9 items-center gap-1.5 rounded-md text-xs font-medium text-stone-300 hover:text-white focus-within:outline-2 focus-within:outline-[#ffae77] ${className}`}>
+      <label className={`relative flex h-9 items-center gap-1.5 rounded-md text-xs font-medium focus-within:outline-2 ${light ? "text-[#555d70] hover:text-blue-700 focus-within:outline-blue-600" : "text-stone-300 hover:text-white focus-within:outline-[#ffae77]"} ${className}`}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" className="size-[18px]">
           <circle cx="12" cy="12" r="9.3" />
           <ellipse cx="12" cy="12" rx="4.1" ry="9.3" />
           <path d="M3 12h18" />
         </svg>
-        <span aria-hidden="true">{locale.toUpperCase()}</span>
+        <span aria-hidden="true" className={light ? "sm:hidden" : undefined}>{locale.toUpperCase()}</span>
+        {light && <span aria-hidden="true" className="hidden sm:inline">{locale === "id" ? t("indonesian") : t("english")}</span>}
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="size-3.5">
           <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>

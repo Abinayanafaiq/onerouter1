@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Script from "next/script";
+import { useTranslations } from "next-intl";
 
 declare global {
   interface Window {
@@ -50,6 +51,7 @@ export function TurnstileWidget({
   onVerified?: (token: string) => void;
   className?: string;
 }) {
+  const t = useTranslations("Auth");
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
@@ -102,6 +104,7 @@ export function TurnstileWidget({
     widgetIdRef.current = window.turnstile.render(containerRef.current, {
       sitekey: siteKey,
       appearance: "always",
+      theme: "light",
       callback: (token: string) => {
         setErrored(false);
         onVerifiedRef.current?.(token);
@@ -158,15 +161,15 @@ export function TurnstileWidget({
       <div ref={containerRef} className="min-h-[65px]" />
       {errored && (
         <div className="mt-1 text-center">
-          <p className="text-xs text-red-400">
-            Verifikasi keamanan gagal dimuat.
+          <p className="text-xs text-red-700">
+            {t("widgetError")}
           </p>
           <button
             type="button"
             onClick={retry}
-            className="mt-1.5 text-xs font-medium text-foreground underline underline-offset-2 hover:text-[#b8ff45] transition"
+            className="mt-1.5 text-xs font-medium text-blue-700 underline underline-offset-2"
           >
-            Coba muat ulang widget
+            {t("retryWidget")}
           </button>
         </div>
       )}
