@@ -1,4 +1,4 @@
-import { PackageCatalog } from "../beli-paket/page";
+import { PackageCatalog } from "../beli-paket/package-catalog";
 
 export const dynamic = "force-dynamic";
 
