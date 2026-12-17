@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 /**
@@ -18,6 +19,7 @@ export function RegeneratePackageKey({
   maskedKey: string;
 }) {
   const t = useTranslations("MyPackages");
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -36,6 +38,7 @@ export function RegeneratePackageKey({
       const data = await res.json();
       if (data.success && data.plaintext) {
         setNewKey(data.plaintext as string);
+        router.refresh();
       } else {
         setError(data.error || t("regenerateFailed"));
       }
