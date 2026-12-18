@@ -5,6 +5,7 @@ import { auth } from "@/app/lib/auth";
 import { getEnabledModels } from "@/app/lib/models";
 import { toModelCardData, type ModelCardData } from "@/app/lib/model-card-data";
 import { serializeJsonLd } from "@/app/lib/json-ld";
+import { getSocialImage } from "@/app/lib/site";
 import { LandingHeader } from "@/app/components/landing/landing-header";
 import { CodeTabs } from "@/app/components/landing/code-tabs";
 import { PackagePricing, type LandingPackage } from "@/app/components/landing/package-pricing";
@@ -26,6 +27,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "Meta" });
+  const image = getSocialImage(locale);
   return {
     title: t("homeTitle"),
     description: t("homeDescription"),
@@ -34,6 +36,7 @@ export async function generateMetadata({
       languages: { "id-ID": "/id", "en-US": "/en", "x-default": "/id" },
     },
     openGraph: {
+      images: [image],
       title: `9inference — ${t("tagline")}`,
       description: t("homeDescription"),
       type: "website",
@@ -42,6 +45,7 @@ export async function generateMetadata({
     },
     twitter: {
       card: "summary_large_image",
+      images: [image],
       title: `9inference — ${t("tagline")}`,
       description: t("homeDescription"),
     },

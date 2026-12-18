@@ -8,6 +8,7 @@ import {
   LOCALE_COOKIE,
 } from "./i18n/locale";
 import { isMaintenanceMode, maintenanceResponse } from "./app/lib/maintenance";
+import { socialImagePath } from "./app/lib/site";
 
 const intlMiddleware = createMiddleware(routing);
 
@@ -21,6 +22,11 @@ export default function proxy(request: NextRequest) {
 
   if (isMaintenanceMode()) {
     return maintenanceResponse(pathname);
+  }
+
+  // Alamat kartu lama tanpa ekstensi harus tetap mengembalikan gambar, bukan redirect bahasa.
+  if (pathname === "/twitter-image" || pathname === "/opengraph-image") {
+    return NextResponse.rewrite(new URL(socialImagePath("id"), request.url));
   }
 
   if (

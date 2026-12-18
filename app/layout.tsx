@@ -4,6 +4,7 @@ import { getLocale } from "next-intl/server";
 import { JsonLd } from "@/app/components/json-ld";
 import {
   getSiteUrl,
+  getSocialImage,
   SITE_DESCRIPTION,
   SITE_KEYWORDS,
   SITE_NAME,
@@ -40,6 +41,7 @@ const instrumentSerif = Instrument_Serif({
 });
 
 const siteUrl = getSiteUrl();
+const defaultImage = getSocialImage("id");
 
 export const viewport: Viewport = {
   themeColor: [
@@ -73,6 +75,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     type: "website",
+    images: [defaultImage],
     locale: "id_ID",
     alternateLocale: ["en_US"],
     url: siteUrl,
@@ -82,6 +85,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
+    images: [defaultImage],
     title: `${SITE_NAME} — ${SITE_TAGLINE}`,
     description: SITE_DESCRIPTION,
   },
