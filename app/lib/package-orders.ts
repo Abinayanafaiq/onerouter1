@@ -8,15 +8,16 @@ export const PLAN_EXISTS = "Anda sudah memiliki plan aktif atau pesanan plan yan
 // Kunci baris pemilik, bukan produk. Dua checkout untuk plan berbeda
 // dari akun yang sama tetap harus antre. Persetujuan mengubah status
 // dan memasang apiKeyId dalam satu transaksi sehingga tidak ada celah.
-export async function ensureSinglePlan(tx: Prisma.TransactionClient, userId: string) {
+export async function ensureSinglePlan(tx: Prisma.TransactionClient, userId: string, extendingOrderId?: string) {
   await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
-  if (await hasCurrentPlan(tx, userId)) throw new Error(PLAN_EXISTS);
+  if (await hasCurrentPlan(tx, userId, extendingOrderId)) throw new Error(PLAN_EXISTS);
 }
 
-export async function hasCurrentPlan(tx: Prisma.TransactionClient, userId: string) {
+export async function hasCurrentPlan(tx: Prisma.TransactionClient, userId: string, extendingOrderId?: string) {
   return !!(await tx.order.findFirst({
     where: {
       userId, productTypeSnapshot: UNLIMITED,
+      ...(extendingOrderId && { id: { not: extendingOrderId } }),
       OR: [
         { status: "PENDING" },
         { status: "APPROVED", apiKey: { deletedAt: null, expiresAt: { gt: new Date() } } },

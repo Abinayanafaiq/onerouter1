@@ -1,3 +1,20 @@
+export const MAX_EXTENSION_DAYS = 3650;
+
+export function extensionHours(amount: unknown, unit: unknown): number | null {
+  if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount <= 0) return null;
+  if (unit !== "hours" && unit !== "days") return null;
+  const hours = unit === "days" ? amount * 24 : amount;
+  return hours <= MAX_EXTENSION_DAYS * 24 ? hours : null;
+}
+
+export function extendedExpiry(previous: Date, hours: number, now: Date) {
+  return new Date(Math.max(previous.getTime(), now.getTime()) + hours * 3_600_000);
+}
+
+export function formatPlanDate(date: Date) {
+  return date.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }) + " WIB";
+}
+
 // Batas konkuren mengikuti konfigurasi plan. Kunci tetap membawa masa aktif
 // dan daftar model miliknya sendiri. Tidak ada kuota atau biaya per request.
 export const UNLIMITED = "UNLIMITED";

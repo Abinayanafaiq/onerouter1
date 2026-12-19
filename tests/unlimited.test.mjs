@@ -1,6 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hasPlanAccess, validConcurrency, usageAccumulator } from "../app/lib/unlimited.ts";
+import { extendedExpiry, extensionHours, hasPlanAccess, validConcurrency, usageAccumulator } from "../app/lib/unlimited.ts";
+
+test("tambahan waktu menerima jam atau hari bulat hingga setara 3.650 hari", () => {
+  assert.equal(extensionHours(6, "hours"), 6);
+  assert.equal(extensionHours(2, "days"), 48);
+  assert.equal(extensionHours(3650, "days"), 87600);
+  assert.equal(extensionHours(87600, "hours"), 87600);
+  for (const amount of [0, -1, 0.5, "1", NaN, Infinity, 3651]) {
+    assert.equal(extensionHours(amount, "days"), null);
+  }
+  assert.equal(extensionHours(87601, "hours"), null);
+  assert.equal(extensionHours(1, "minutes"), null);
+});
+
+test("perpanjangan plan aktif mempertahankan sisa waktu", () => {
+  const now = new Date("2026-10-01T08:00:00Z");
+  const end = new Date("2026-10-07T22:15:32Z");
+  assert.equal(extendedExpiry(end, 6, now).toISOString(), "2026-10-08T04:15:32.000Z");
+});
+
+test("plan kedaluwarsa mendapat durasi penuh dari waktu konfirmasi", () => {
+  const now = new Date("2026-10-01T08:00:00Z");
+  const end = new Date("2026-09-01T00:00:00Z");
+  assert.equal(extendedExpiry(end, 48, now).toISOString(), "2026-10-03T08:00:00.000Z");
+});
 
 test("plan hanya menerima batas request bilangan bulat positif", () => {
   for (const n of [1, 3, 1000]) assert.equal(validConcurrency(n), true);

@@ -34,6 +34,7 @@ export default async function AdminLayout({
     { href: "/admin/master-keys", label: "Master Key" },
     { href: "/admin/analytics", label: "Analitik" },
     { href: "/admin/packages", label: "Paket" },
+    { href: "/admin/unlimited", label: "Unlimited" },
     { href: "/admin/announcements", label: "Pengumuman" },
     { href: "/admin/settings", label: "Pengaturan" },
   ];
@@ -42,14 +43,14 @@ export default async function AdminLayout({
     <div className="min-h-screen flex flex-col bg-neutral-950 text-neutral-100">
       <header className="border-b border-neutral-800 bg-neutral-900 sticky top-0 z-10">
         <div className="container mx-auto flex h-14 items-center justify-between px-4">
-          <div className="flex items-center gap-6">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-6">
             <Link href="/admin" className="font-bold flex items-center gap-2">
               <span className="bg-neutral-100 text-neutral-900 px-1.5 py-0.5 rounded text-[10px] font-mono">
                 ADM
               </span>
               <span className="hidden sm:inline">9inference</span>
             </Link>
-            <nav className="flex items-center gap-1">
+            <nav aria-label="Menu admin" className="flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap py-2">
               {navItems.map((item) => (
                 <Link
                   key={item.href}
@@ -61,14 +62,14 @@ export default async function AdminLayout({
               ))}
             </nav>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="ml-3 flex shrink-0 items-center gap-3">
             <Link
               href="/dashboard"
               className="text-xs text-neutral-500 hover:text-neutral-300 transition"
             >
               User View →
             </Link>
-            <span className="text-xs text-neutral-500 hidden sm:inline">
+            <span className="hidden max-w-40 truncate text-xs text-neutral-500 xl:inline">
               {user.email}
             </span>
             <form

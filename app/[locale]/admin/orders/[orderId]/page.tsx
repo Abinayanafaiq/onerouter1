@@ -1,5 +1,6 @@
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
+import { formatPlanDate, UNLIMITED } from "@/app/lib/unlimited";
 import { notFound } from "next/navigation";
 import OrderActions from "./actions";
 
@@ -75,7 +76,11 @@ export default async function AdminOrderDetailPage({
           }
         />
         <Row label="Dibuat" value={order.createdAt.toLocaleString("id-ID")} />
-        {order.expiresAt && <Row label="Expires" value={order.expiresAt.toLocaleDateString("id-ID")} />}
+        {order.expiresAt && <Row label="Berakhir" value={
+          order.productTypeSnapshot === UNLIMITED
+            ? formatPlanDate(order.expiresAt)
+            : order.expiresAt.toLocaleDateString("id-ID")
+        } />}
       </div>
 
       {order.paymentProof && (

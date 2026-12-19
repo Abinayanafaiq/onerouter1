@@ -1,3 +1,4 @@
+import { Link } from "@/i18n/navigation";
 import { planLimits } from "@/app/lib/plan-settings";
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
@@ -43,7 +44,10 @@ export default async function AdminPackagesPage() {
     <div className="space-y-10">
       <div className="space-y-4 max-w-3xl">
         <div>
-          <h1 className="text-xl font-bold text-neutral-100">Paket, plan &amp; stok</h1>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-xl font-bold text-neutral-100">Paket, plan &amp; stok</h1>
+            <Link href="/admin/unlimited" className="text-sm font-medium text-[#ffb380] hover:underline">Pembeli Unlimited →</Link>
+          </div>
           <p className="text-xs text-neutral-500 mt-0.5">
             Tambah, edit, atau hapus paket. Paket yang sudah punya pesanan tidak bisa dihapus — nonaktifkan saja.
           </p>
