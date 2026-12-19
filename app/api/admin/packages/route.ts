@@ -1,3 +1,4 @@
+import { savePlanCapacity } from "@/app/lib/plan-stock";
 import { NextResponse } from "next/server";
 import { planError, savePlanLimit } from "@/app/lib/plan-settings";
 import { auth } from "@/app/lib/auth";
@@ -148,7 +149,10 @@ export async function POST(request: Request) {
           allowedModels,
         },
       });
-      if (productType === "UNLIMITED") await savePlanLimit(tx, pkg.id, body.concurrency!);
+      if (productType === "UNLIMITED") {
+        await savePlanLimit(tx, pkg.id, body.concurrency!);
+        await savePlanCapacity(tx, pkg.id, stock);
+      }
       return pkg;
     });
 

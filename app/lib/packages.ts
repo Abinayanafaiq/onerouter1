@@ -1,4 +1,5 @@
 import { planLimits, planError } from "./plan-settings";
+import { planSlots } from "./plan-stock";
 import { prisma } from "./prisma";
 import type { Package } from "@prisma/client";
 
@@ -89,9 +90,10 @@ export async function findPackage(id: string): Promise<PackageDef | null> {
   const p = await prisma.package.findUnique({ where: { id } });
   if (!p || !p.isActive) return null;
   if (p.productType === "UNLIMITED") {
-    const concurrency = (await planLimits([p.id])).get(p.id);
+    const [limits, slots] = await Promise.all([planLimits([p.id]), planSlots(prisma, [p.id])]);
+    const concurrency = limits.get(p.id);
     if (await planError(concurrency, p.allowedModels, p.price, p.durationDays)) return null;
-    return { ...p, concurrency, features: ["Tanpa kuota token", formatDuration(p.durationDays)] };
+    return { ...p, stock: slots.get(p.id)?.available ?? 0, concurrency, features: ["Tanpa kuota token", formatDuration(p.durationDays)] };
   }
   return enrich(p);
 }

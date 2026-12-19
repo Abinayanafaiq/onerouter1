@@ -129,7 +129,7 @@ export default async function AdminUnlimited({ searchParams }: { searchParams: P
                       <p className="mt-1 text-xs whitespace-nowrap text-neutral-300">{expires ? formatPlanDate(expires) : "—"}</p>
                     </td>
                     <td>{usable && expires ?
-                      <ExtendPlan orderId={o.id} email={o.user.email} plan={name} expiresAt={expires.toISOString()} /> :
+                      <ExtendPlan orderId={o.id} email={o.user.email} plan={name} expiresAt={expires.toISOString()} granted={granted} /> :
                       <span className="text-xs text-neutral-500">Tidak bisa diperpanjang</span>}
                     </td>
                   </tr>

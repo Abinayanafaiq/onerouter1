@@ -2,6 +2,7 @@ import type { Package, Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { WALLET_TOPUP_PACKAGE_ID } from "./order-approval";
 import { UNLIMITED } from "./unlimited";
+import { lockPlanSlots, savePlanCapacity } from "./plan-stock";
 
 export const PLAN_EXISTS = "Anda sudah memiliki plan aktif atau pesanan plan yang menunggu pembayaran.";
 
@@ -28,14 +29,17 @@ export async function hasCurrentPlan(tx: Prisma.TransactionClient, userId: strin
 }
 
 export async function claimStock(tx: Prisma.TransactionClient, pkg: Package) {
+  const slots = pkg.productType === UNLIMITED ? await lockPlanSlots(tx, pkg.id) : null;
+  if (slots && !slots.available) return false;
   const result = await tx.package.updateMany({
     where: {
-      id: pkg.id, stock: { gt: 0 }, isActive: true, productType: pkg.productType,
+      id: pkg.id, isActive: true, productType: pkg.productType,
       price: pkg.price, toksPrice: pkg.toksPrice, durationDays: pkg.durationDays,
-      ...(pkg.productType === UNLIMITED && { allowedModels: { equals: pkg.allowedModels } }),
+      ...(slots ? { allowedModels: { equals: pkg.allowedModels } } : { stock: { gt: 0 } }),
     },
-    data: { stock: { decrement: 1 } },
+    data: { stock: slots ? slots.available - 1 : { decrement: 1 } },
   });
+  if (result.count && slots?.legacy) await savePlanCapacity(tx, pkg.id, slots.capacity);
   return result.count === 1;
 }
 

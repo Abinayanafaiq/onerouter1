@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { planError, planLimits, savePlanLimit } from "@/app/lib/plan-settings";
+import { lockPlanSlots, savePlanCapacity } from "@/app/lib/plan-stock";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { writeAuditLog } from "@/app/lib/audit-log";
@@ -8,6 +9,7 @@ import { checkRateLimit } from "@/app/lib/rate-limit";
 export const dynamic = "force-dynamic";
 
 const ADMIN_MUTATION_LIMIT = 20;
+const CAPACITY_ERROR = "Kapasitas tidak boleh kurang dari jumlah sewa aktif dan pesanan yang menunggu pembayaran.";
 const PENDING_MODELS = "Tunggu pembayaran plan yang masih diproses sebelum mengganti daftar model.";
 
 const PRODUCT_TYPES = ["LEGACY", "TOKEN_PACKAGE", "UNLIMITED"] as const;
@@ -173,6 +175,13 @@ export async function POST(request: Request) {
     }
     try {
       await prisma.$transaction(async (tx) => {
+        if (plan && typeof data.stock === "number") {
+          const capacity = data.stock;
+          const slots = await lockPlanSlots(tx, id);
+          if (capacity < slots.occupied) throw new Error(CAPACITY_ERROR);
+          await savePlanCapacity(tx, id, capacity);
+          data.stock = capacity - slots.occupied;
+        }
         await tx.package.update({ where: { id }, data });
         // Kunci baris produk sudah diambil oleh UPDATE, sama seperti claimStock.
         // Jangan sampai model yang dibayar berubah sebelum kunci diterbitkan.
@@ -183,8 +192,8 @@ export async function POST(request: Request) {
         if (plan && body.concurrency !== undefined) await savePlanLimit(tx, id, body.concurrency);
       });
     } catch (e) {
-      if (e instanceof Error && e.message === PENDING_MODELS) {
-        return NextResponse.json({ success: false, error: PENDING_MODELS }, { status: 409 });
+      if (e instanceof Error && (e.message === PENDING_MODELS || e.message === CAPACITY_ERROR)) {
+        return NextResponse.json({ success: false, error: e.message }, { status: 409 });
       }
       if (
         typeof e === "object" &&

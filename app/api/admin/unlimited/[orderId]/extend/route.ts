@@ -2,6 +2,7 @@ import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { checkRateLimit } from "@/app/lib/rate-limit";
 import { ensureSinglePlan, PLAN_EXISTS } from "@/app/lib/package-orders";
+import { lockPlanSlots, savePlanCapacity } from "@/app/lib/plan-stock";
 import { extendedExpiry, extensionHours, UNLIMITED } from "@/app/lib/unlimited";
 
 const stale = "Masa aktif sudah berubah. Muat ulang halaman sebelum mencoba lagi.";
@@ -29,7 +30,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ or
       const order = await tx.order.findFirst({
         where: { id: orderId, productTypeSnapshot: UNLIMITED, status: "APPROVED" },
         select: {
-          userId: true,
+          userId: true, packageId: true, paymentMethod: true,
           apiKey: { select: {
             id: true, userId: true, billingMode: true, expiresAt: true,
             enabled: true, isActive: true, deletedAt: true, allowedModels: true,
@@ -48,7 +49,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ or
       // Gunakan kunci baris yang sama dengan checkout agar plan lama tidak
       // bisa aktif kembali bersamaan dengan pembelian baru.
       await ensureSinglePlan(tx, order.userId, orderId);
-      const expiresAt = extendedExpiry(key.expiresAt, hours, new Date());
+      const slots = order.paymentMethod === "ADMIN_GRANT" ? null : await lockPlanSlots(tx, order.packageId);
+      const now = slots?.now ?? new Date();
+      const needsSlot = slots && key.expiresAt <= now;
+      if (slots && needsSlot && !slots.available) {
+        return error("Semua slot plan sudah terisi. Plan kedaluwarsa ini belum bisa diaktifkan kembali.", 409);
+      }
+      const expiresAt = extendedExpiry(key.expiresAt, hours, now);
       const result = await tx.apiKey.updateMany({
         where: {
           id: key.id, userId: order.userId, billingMode: UNLIMITED,
@@ -57,6 +64,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ or
         data: { expiresAt },
       });
       if (!result.count) return error(stale, 409);
+      if (slots && needsSlot) {
+        if (slots.legacy) await savePlanCapacity(tx, order.packageId, slots.capacity);
+        await tx.package.update({ where: { id: order.packageId }, data: { stock: slots.available - 1 } });
+      }
       await tx.order.update({
         where: { id: orderId, status: "APPROVED", apiKeyId: key.id, productTypeSnapshot: UNLIMITED },
         data: { expiresAt },

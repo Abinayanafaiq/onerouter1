@@ -5,6 +5,7 @@ import { prisma } from "@/app/lib/prisma";
 import { API_BASE_URL } from "@/app/lib/site";
 import { UNLIMITED, hasPlanAccess } from "@/app/lib/unlimited";
 import { planLimits } from "@/app/lib/plan-settings";
+import { planSlots } from "@/app/lib/plan-stock";
 import { CopyButton } from "@/app/components/model-controls";
 import { PackageKey } from "../packages/package-controls";
 
@@ -40,7 +41,11 @@ export default async function BuyPlanPage() {
     prisma.order.findFirst({ where: { userId, status: "PENDING", productTypeSnapshot: UNLIMITED }, select: { id: true } }),
   ]);
   const enabled = new Set(models.map(m => m.modelId));
-  const limits = await planLimits([...new Set([...plans.map(p => p.id), ...keys.flatMap(k => k.orders.map(o => o.packageId))])]);
+  const ids = plans.map(p => p.id);
+  const [limits, slots] = await Promise.all([
+    planLimits([...new Set([...ids, ...keys.flatMap(k => k.orders.map(o => o.packageId))])]),
+    planSlots(prisma, ids),
+  ]);
   const now = new Date();
   const occupied = keys.some(k => k.expiresAt && k.expiresAt > now);
   const active = keys.filter(k => k.enabled && k.isActive && hasPlanAccess(k, now));
@@ -98,6 +103,7 @@ export default async function BuyPlanPage() {
         <h2 className="mb-3 text-xl font-semibold tracking-tight">{t("available")}</h2>
         <div className="divide-y divide-white/10 overflow-hidden rounded-2xl bg-[#18181b] ring-1 ring-white/10">
           {plans.map(plan => {
+            const available = slots.get(plan.id)?.available ?? 0;
             const limit = limits.get(plan.id);
             const ready = limit && plan.allowedModels.length && plan.allowedModels.every(m => enabled.has(m));
             return (
@@ -125,10 +131,10 @@ export default async function BuyPlanPage() {
                   {plan.toksPrice && <span className="text-xs text-zinc-400">{t("or")} {plan.toksPrice.toLocaleString(locale)} TOKS</span>}
                 </div>
                 <div className="text-center lg:ml-3">
-                  {ready && plan.stock > 0 ? (
+                  {ready && available > 0 ? (
                     <Link href={"/checkout/" + plan.id} className="flex min-h-11 items-center justify-center rounded-[10px] bg-[#ffb380] px-5 text-sm font-semibold text-[#281405] hover:brightness-110 focus-visible:outline-offset-4">{t("buy")}</Link>
-                  ) : <button disabled className="min-h-11 w-full rounded-[10px] bg-white/5 px-3 text-sm text-zinc-400">{plan.stock > 0 ? t("unavailable") : t("sold")}</button>}
-                  {plan.stock > 0 && <p className="mt-1.5 text-xs text-zinc-400">{t("stock", { stock: plan.stock })}</p>}
+                  ) : <button disabled className="min-h-11 w-full rounded-[10px] bg-white/5 px-3 text-sm text-zinc-400">{available > 0 ? t("unavailable") : t("sold")}</button>}
+                  {available > 0 && <p className="mt-1.5 text-xs text-zinc-400">{t("stock", { stock: available })}</p>}
                 </div>
               </article>
             );

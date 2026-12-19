@@ -4,11 +4,12 @@ import { useRef, useState, useId } from "react";
 import { useRouter } from "next/navigation";
 import { MAX_EXTENSION_DAYS, extendedExpiry, extensionHours, formatPlanDate } from "@/app/lib/unlimited";
 
-export function ExtendPlan({ orderId, email, plan, expiresAt }: {
+export function ExtendPlan({ orderId, email, plan, expiresAt, granted }: {
   orderId: string;
   email: string;
   plan: string;
   expiresAt: string;
+  granted: boolean;
 }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -98,6 +99,7 @@ export function ExtendPlan({ orderId, email, plan, expiresAt }: {
           </div>
           <p className="text-xs leading-relaxed text-zinc-400">
             {expired ? "Plan kedaluwarsa akan aktif kembali sejak konfirmasi." : "Tambahan dihitung dari akhir masa aktif."}
+            {expired && !granted && " Aktivasi kembali memerlukan satu slot kosong."}
             {" "}Saldo dan total token pengguna tetap sama.
           </p>
           {error && <p role="alert" className="text-sm text-red-300">{error}</p>}

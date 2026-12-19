@@ -1,5 +1,14 @@
 export const MAX_EXTENSION_DAYS = 3650;
 
+export function rentalSlots(stock: number, savedCapacity: string | null, reserved: number, expired: number) {
+  // Versi lama memotong stok setiap pembelian dan belum pernah mengembalikan
+  // sewa yang berakhir. Pulihkan kapasitas awal sampai pertama kali disimpan.
+  const capacity = savedCapacity === null ? stock + reserved : Number(savedCapacity);
+  if (!Number.isSafeInteger(capacity) || capacity < 0) throw new Error("Kapasitas plan tidak valid.");
+  const occupied = reserved - expired;
+  return { capacity, occupied, available: Math.max(0, capacity - occupied), legacy: savedCapacity === null };
+}
+
 export function extensionHours(amount: unknown, unit: unknown): number | null {
   if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount <= 0) return null;
   if (unit !== "hours" && unit !== "days") return null;

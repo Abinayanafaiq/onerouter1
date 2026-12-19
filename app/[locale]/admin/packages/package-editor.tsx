@@ -14,6 +14,8 @@ export type PackageData = {
   durationDays: number;
   sort: number;
   stock: number;
+  capacity?: number;
+  inferredCapacity?: boolean;
   isPromo: boolean;
   productType: string;
   isActive: boolean;
@@ -82,7 +84,7 @@ export function PackageEditor({
     toksPrice: pkg?.toksPrice != null ? String(pkg.toksPrice) : "",
     durationDays: String(pkg?.durationDays ?? 1),
     sort: String(pkg?.sort ?? 0),
-    stock: String(pkg?.stock ?? 0),
+    stock: String(pkg?.capacity ?? pkg?.stock ?? 0),
     isPromo: pkg?.isPromo ?? false,
     productType: pkg?.productType ?? "TOKEN_PACKAGE",
     isActive: pkg?.isActive ?? true,
@@ -116,7 +118,8 @@ export function PackageEditor({
         toksPrice: form.toksPrice.trim() === "" ? null : parseInt(form.toksPrice, 10) || null,
         durationDays: unlimited ? Number(form.durationDays) : parseInt(form.durationDays, 10) || 1,
         sort: parseInt(form.sort, 10) || 0,
-        stock: !isCreate && Number(form.stock) === pkg?.stock ? undefined : parseInt(form.stock, 10) || 0,
+        stock: !isCreate && !pkg?.inferredCapacity && Number(form.stock) === (pkg?.capacity ?? pkg?.stock)
+          ? undefined : parseInt(form.stock, 10) || 0,
         isPromo: form.isPromo,
         productType: form.productType,
         isActive: form.isActive,
@@ -183,6 +186,7 @@ export function PackageEditor({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-medium text-sm text-neutral-200">{pkg.name}</span>
+            {unlimited && <span className="text-xs tabular-nums text-neutral-400">{pkg.stock} dari {pkg.capacity} slot tersedia</span>}
             {!pkg.isActive && (
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-neutral-800 text-neutral-400">Nonaktif</span>
             )}
@@ -203,7 +207,7 @@ export function PackageEditor({
           <span>{unlimited ? "∞ · " + pkg.concurrency + " bersamaan" : compactNumber.format(Number(pkg.tokenQuota) || 0) + " token"}</span>
           <span>Rp{pkg.price.toLocaleString("id-ID")}</span>
           <span>{pkg.durationDays} hari</span>
-          <span>stok {pkg.stock}</span>
+          {!unlimited && <span>stok {pkg.stock}</span>}
         </div>
         <span aria-hidden="true" className="text-neutral-500 text-xs shrink-0">▾</span>
       </button>
@@ -334,7 +338,7 @@ export function PackageEditor({
             className={inputClass}
           />
         </Field>
-        <Field label="Stok">
+        <Field label={unlimited ? "Kapasitas total (slot)" : "Stok"}>
           <input
             type="number"
             min="0"
@@ -343,7 +347,11 @@ export function PackageEditor({
             className={inputClass}
           />
         </Field>
-        {unlimited ? <p className="text-xs text-neutral-400">Batas bersamaan juga berlaku untuk pembeli lama. Model dan durasi berlaku untuk aktivasi baru.</p> : <Field label="Paket Promo">
+        {unlimited ? <div className="space-y-1 text-xs text-neutral-400">
+          {pkg?.inferredCapacity && <p className="text-amber-200">Kapasitas awal dihitung dari stok lama dan riwayat pesanan. Periksa jumlah slot jika stok pernah diisi ulang manual.</p>}
+          <p>Satu pembelian memakai satu slot sampai masa aktif berakhir. Pesanan yang menunggu pembayaran juga menahan slot.</p>
+          <p>Batas bersamaan juga berlaku untuk pembeli lama. Model dan durasi berlaku untuk aktivasi baru.</p>
+        </div> : <Field label="Paket Promo">
           <div className="flex items-center gap-2 h-[34px]">
             <Toggle checked={form.isPromo} onChange={(v) => set("isPromo", v)} label="Paket promo" />
             <span className="text-xs text-neutral-400">{form.isPromo ? "Promo (tidak bisa diperpanjang)" : "Reguler"}</span>

@@ -1,5 +1,6 @@
 import { Link } from "@/i18n/navigation";
 import { planLimits } from "@/app/lib/plan-settings";
+import { planSlots } from "@/app/lib/plan-stock";
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
 import { listUserTokenPackages } from "@/app/lib/admin-api-keys";
@@ -22,7 +23,8 @@ export default async function AdminPackagesPage() {
     }),
   ]);
 
-  const limits = await planLimits(packages.filter(p => p.productType === "UNLIMITED").map(p => p.id));
+  const ids = packages.filter(p => p.productType === "UNLIMITED").map(p => p.id);
+  const [limits, slots] = await Promise.all([planLimits(ids), planSlots(prisma, ids)]);
   const data = packages.map((p) => ({
     id: p.id,
     concurrency: limits.get(p.id),
@@ -33,7 +35,9 @@ export default async function AdminPackagesPage() {
     toksPrice: p.toksPrice,
     durationDays: p.durationDays,
     sort: p.sort,
-    stock: p.stock,
+    stock: slots.get(p.id)?.available ?? p.stock,
+    capacity: slots.get(p.id)?.capacity,
+    inferredCapacity: slots.get(p.id)?.legacy,
     isPromo: p.isPromo,
     productType: p.productType,
     isActive: p.isActive,

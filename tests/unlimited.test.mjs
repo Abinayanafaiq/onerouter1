@@ -1,6 +1,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extendedExpiry, extensionHours, hasPlanAccess, validConcurrency, usageAccumulator } from "../app/lib/unlimited.ts";
+import { extendedExpiry, extensionHours, hasPlanAccess, rentalSlots, validConcurrency, usageAccumulator } from "../app/lib/unlimited.ts";
+
+test("dua slot kembali sesuai jumlah masa sewa yang berakhir", () => {
+  assert.equal(rentalSlots(0, "2", 2, 0).available, 0);
+  assert.equal(rentalSlots(0, "2", 2, 1).available, 1);
+  assert.equal(rentalSlots(0, "2", 2, 2).available, 2);
+});
+
+test("riwayat sewa berulang tidak menambah kapasitas atau membebaskan slot yang dipesan", () => {
+  assert.equal(rentalSlots(2, "2", 51, 50).available, 1);
+  assert.equal(rentalSlots(2, "2", 52, 50).available, 0);
+  assert.equal(rentalSlots(2, "2", 53, 50).available, 0);
+  assert.equal(rentalSlots(2, "0", 50, 50).available, 0);
+});
+
+test("kapasitas plan lama berasal dari sisa stok dan pesanan yang pernah mengurangi stok", () => {
+  assert.deepEqual(rentalSlots(0, null, 2, 1), { capacity: 2, occupied: 1, available: 1, legacy: true });
+  assert.deepEqual(rentalSlots(1, null, 1, 1), { capacity: 2, occupied: 0, available: 2, legacy: true });
+});
 
 test("tambahan waktu menerima jam atau hari bulat hingga setara 3.650 hari", () => {
   assert.equal(extensionHours(6, "hours"), 6);
