@@ -245,7 +245,10 @@ export async function deleteApiKey(userId: string, keyId: string): Promise<Delet
       id: keyId,
       userId,
       deletedAt: null,
-      OR: [{ expiresAt: { lte: new Date() } }, { tokenUsed: { gte: prisma.apiKey.fields.tokenQuota } }],
+      OR: [
+        { expiresAt: { lte: new Date() } },
+        { billingMode: { not: "UNLIMITED" }, tokenUsed: { gte: prisma.apiKey.fields.tokenQuota } },
+      ],
     },
     data: softDeleteData(),
   });

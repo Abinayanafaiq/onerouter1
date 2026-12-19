@@ -5,6 +5,7 @@ import { prisma } from "@/app/lib/prisma";
 import { planLimits } from "@/app/lib/plan-settings";
 import { formatPlanDate, UNLIMITED } from "@/app/lib/unlimited";
 import { ExtendPlan } from "./extend-plan";
+import { DeletePlan } from "./delete-plan";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 25;
@@ -15,7 +16,7 @@ export default async function AdminUnlimited({ searchParams }: { searchParams: P
   await requireAdmin();
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 160) : "";
-  const status = params.status === "active" || params.status === "expired" ? params.status : "";
+  const status = params.status === "active" || params.status === "expired" || params.status === "deleted" ? params.status : "";
   const granted = params.source === "grant";
   const now = new Date();
   const where: Prisma.OrderWhereInput = {
@@ -31,7 +32,8 @@ export default async function AdminUnlimited({ searchParams }: { searchParams: P
       billingMode: UNLIMITED, deletedAt: null, enabled: true, isActive: true,
       expiresAt: { gt: now }, allowedModels: { isEmpty: false },
     } }),
-    ...(status === "expired" && { apiKey: { billingMode: UNLIMITED, expiresAt: { lte: now } } }),
+    ...(status === "expired" && { apiKey: { billingMode: UNLIMITED, deletedAt: null, expiresAt: { lte: now } } }),
+    ...(status === "deleted" && { apiKey: { billingMode: UNLIMITED, deletedAt: { not: null } } }),
   };
   const count = await prisma.order.count({ where });
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
@@ -67,7 +69,7 @@ export default async function AdminUnlimited({ searchParams }: { searchParams: P
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Plan Unlimited</h1>
-          <p className="mt-1 text-sm text-neutral-400">Lihat pemilik plan dan tambah masa aktif per pembelian.</p>
+          <p className="mt-1 text-sm text-neutral-400">Kelola masa aktif dan akses plan setiap pengguna.</p>
         </div>
         <Link href="/admin/packages" className="rounded-lg border border-neutral-700 px-3 py-2 text-sm hover:bg-neutral-800">Kelola plan &amp; stok</Link>
       </header>
@@ -88,6 +90,7 @@ export default async function AdminUnlimited({ searchParams }: { searchParams: P
           <option value="">Semua status</option>
           <option value="active">Aktif</option>
           <option value="expired">Kedaluwarsa</option>
+          <option value="deleted">Dihapus</option>
         </select>
         <button className="h-10 cursor-pointer rounded-lg bg-neutral-100 px-4 font-medium text-neutral-950 hover:bg-white">Cari</button>
         {(q || status) && <Link href={granted ? "/admin/unlimited?source=grant" : "/admin/unlimited"} className="px-2 text-zinc-400 hover:text-white">Reset</Link>}
@@ -105,8 +108,12 @@ export default async function AdminUnlimited({ searchParams }: { searchParams: P
                 const expires = key?.expiresAt;
                 const name = key?.name || o.package.name;
                 const expired = !!expires && expires <= now;
-                const usable = key?.billingMode === UNLIMITED && key.userId === o.userId &&
-                  key.enabled && key.isActive && !key.deletedAt && !!key.allowedModels.length && !!expires;
+                const deleted = key?.deletedAt;
+                const owned = key?.billingMode === UNLIMITED && key.userId === o.userId && !deleted;
+                const usable = owned && key.enabled && key.isActive && !!key.allowedModels.length && !!expires;
+                const actionProps = owned && expires ? {
+                  orderId: o.id, email: o.user.email, plan: name, expiresAt: expires.toISOString(), granted,
+                } : null;
                 const limit = limits.get(o.packageId);
                 return (
                   <tr key={o.id} className="grid gap-3 p-4 hover:bg-white/[0.015] lg:table-row lg:[&>td]:px-4 lg:[&>td]:py-4">
@@ -123,14 +130,18 @@ export default async function AdminUnlimited({ searchParams }: { searchParams: P
                     </td>
                     <td className="text-sm font-medium"><span className="mr-2 text-xs text-neutral-400 lg:hidden">Total token</span>{key?.tokenUsed.toLocaleString("id-ID") ?? "—"}</td>
                     <td>
-                      <span className={"text-xs font-semibold " + (expired ? "text-amber-300" : usable ? "text-emerald-300" : "text-neutral-400")}>
-                        {expired ? "Kedaluwarsa" : usable ? "Aktif" : "Nonaktif"}
+                      <span className={"text-xs font-semibold " + (deleted ? "text-red-300" : expired ? "text-amber-300" : usable ? "text-emerald-300" : "text-neutral-400")}>
+                        {deleted ? "Dihapus" : expired ? "Kedaluwarsa" : usable ? "Aktif" : "Nonaktif"}
                       </span>
-                      <p className="mt-1 text-xs whitespace-nowrap text-neutral-300">{expires ? formatPlanDate(expires) : "—"}</p>
+                      <p className="mt-1 text-xs whitespace-nowrap text-neutral-300">{deleted ? formatPlanDate(deleted) : expires ? formatPlanDate(expires) : "—"}</p>
                     </td>
-                    <td>{usable && expires ?
-                      <ExtendPlan orderId={o.id} email={o.user.email} plan={name} expiresAt={expires.toISOString()} granted={granted} /> :
-                      <span className="text-xs text-neutral-500">Tidak bisa diperpanjang</span>}
+                    <td>
+                      {actionProps ? (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {usable && <ExtendPlan {...actionProps} />}
+                          <DeletePlan {...actionProps} expired={expired} />
+                        </div>
+                      ) : <span className="text-xs text-neutral-500">—</span>}
                     </td>
                   </tr>
                 );

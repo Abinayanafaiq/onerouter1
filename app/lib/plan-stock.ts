@@ -15,7 +15,7 @@ type RentalRow = {
   stock: number;
   capacity: string | null;
   reserved: number;
-  expired: number;
+  released: number;
 };
 
 // Satu snapshot untuk katalog dan checkout. Pemberian admin tidak pernah
@@ -26,8 +26,10 @@ export async function planSlots(db: Prisma.TransactionClient, ids: string[], now
   const rows = await db.$queryRaw<RentalRow[]>`
     SELECT p.id, p.stock, s.value AS capacity,
            COUNT(o.id)::int AS reserved,
-           COUNT(o.id) FILTER (WHERE o.status = 'APPROVED'
-             AND COALESCE(k."expiresAt", o."expiresAt") <= (${now}::timestamptz AT TIME ZONE 'UTC'))::int AS expired
+           COUNT(o.id) FILTER (WHERE o.status = 'APPROVED' AND (
+             k."deletedAt" IS NOT NULL OR
+             COALESCE(k."expiresAt", o."expiresAt") <= (${now}::timestamptz AT TIME ZONE 'UTC')
+           ))::int AS released
     FROM "Package" p
     LEFT JOIN "Setting" s ON s.key = ${capacityKey("")} || p.id
     LEFT JOIN "Order" o ON o."packageId" = p.id
@@ -38,7 +40,7 @@ export async function planSlots(db: Prisma.TransactionClient, ids: string[], now
     GROUP BY p.id, s.value
   `;
   for (const row of rows) {
-    slots.set(row.id, rentalSlots(row.stock, row.capacity, row.reserved, row.expired));
+    slots.set(row.id, rentalSlots(row.stock, row.capacity, row.reserved, row.released));
   }
   return slots;
 }

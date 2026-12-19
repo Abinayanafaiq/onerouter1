@@ -16,6 +16,7 @@ export default async function AdminOrderDetailPage({
     include: { user: true, package: true, apiKey: true },
   });
   if (!order) notFound();
+  const removedAt = order.productTypeSnapshot === UNLIMITED && order.apiKey?.deletedAt;
 
   const Row = ({ label, value }: { label: string; value: React.ReactNode }) => (
     <div className="p-3 flex justify-between border-b border-neutral-800 last:border-0">
@@ -76,7 +77,7 @@ export default async function AdminOrderDetailPage({
           }
         />
         <Row label="Dibuat" value={order.createdAt.toLocaleString("id-ID")} />
-        {order.expiresAt && <Row label="Berakhir" value={
+        {removedAt ? <Row label="Plan dihapus" value={formatPlanDate(removedAt)} /> : order.expiresAt && <Row label="Berakhir" value={
           order.productTypeSnapshot === UNLIMITED
             ? formatPlanDate(order.expiresAt)
             : order.expiresAt.toLocaleDateString("id-ID")
@@ -90,7 +91,7 @@ export default async function AdminOrderDetailPage({
         </div>
       )}
 
-      {order.apiKey && (
+      {order.apiKey && !removedAt && (
         <div className="border border-neutral-800 rounded-lg p-3 bg-neutral-900 space-y-2">
           <h3 className="text-sm font-medium text-neutral-300">API Key</h3>
           <div>
