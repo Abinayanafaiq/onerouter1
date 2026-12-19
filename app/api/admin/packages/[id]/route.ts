@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { planLimitKey } from "@/app/lib/unlimited";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { writeAuditLog } from "@/app/lib/audit-log";
@@ -45,7 +46,10 @@ export async function DELETE(
     }
 
     try {
-      await prisma.package.delete({ where: { id } });
+      await prisma.$transaction([
+        prisma.package.delete({ where: { id } }),
+        prisma.setting.deleteMany({ where: { key: planLimitKey(id) } }),
+      ]);
     } catch (e) {
       if (
         typeof e === "object" &&

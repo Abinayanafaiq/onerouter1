@@ -1,7 +1,8 @@
+import { cancelPending } from "@/app/lib/package-orders";
 import { NextResponse } from "next/server";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
-import { approvePaidOrder, WALLET_TOPUP_PACKAGE_ID } from "@/app/lib/order-approval";
+import { approvePaidOrder } from "@/app/lib/order-approval";
 
 export async function POST(request: Request) {
   try {
@@ -33,20 +34,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Order sudah diproses" }, { status: 400 });
     }
 
-    const isWalletTopUp = order.packageId === WALLET_TOPUP_PACKAGE_ID;
     if (action === "reject") {
       // Idempotent reject: only flip PENDING -> REJECTED.
-      const claim = await prisma.order.updateMany({
-        where: { id: orderId, status: "PENDING" },
-        data: { status: "REJECTED", adminNote: note || "Ditolak admin" },
-      });
-      if (claim.count > 0 && !isWalletTopUp) {
-        // Restock for package orders, renew included (wallet top-ups never decremented stock).
-        await prisma.package.update({
-          where: { id: order.packageId },
-          data: { stock: { increment: 1 } },
-        }).catch(() => {});
-      }
+      await cancelPending({ id: orderId }, note || "Ditolak admin", "REJECTED");
       return NextResponse.json({ success: true });
     }
 

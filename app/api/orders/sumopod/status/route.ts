@@ -1,3 +1,4 @@
+import { cancelPending } from "@/app/lib/package-orders";
 import { NextResponse } from "next/server";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
@@ -38,10 +39,7 @@ export async function GET(request: Request) {
 
     // Expired lokal: payment link Sumopod sudah lewat masa berlakunya.
     if (order.sumopodExpiredAt && order.sumopodExpiredAt.getTime() < Date.now()) {
-      const r = await prisma.order.updateMany({
-        where: { id: order.id, status: "PENDING" },
-        data: { status: "CANCELLED", adminNote: "Payment link Sumopod expired" },
-      });
+      const r = await cancelPending({ id: order.id, status: "PENDING" }, "Payment link Sumopod expired");
       if (r.count > 0) {
         return NextResponse.json({ success: true, status: "CANCELLED" });
       }

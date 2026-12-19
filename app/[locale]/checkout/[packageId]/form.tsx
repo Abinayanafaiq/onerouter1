@@ -31,7 +31,9 @@ export function CheckoutForm({
   bscConfigured,
   renewApiKeyId,
   savedWhatsapp,
+  isPlan = false,
 }: {
+  isPlan?: boolean;
   packageId: string;
   amount: number;
   toksPrice: number | null;
@@ -300,10 +302,10 @@ export function CheckoutForm({
             : "API key telah dibuat dan siap dipakai."}
         </p>
         <button
-          onClick={() => router.push(renewApiKeyId ? "/dashboard/packages" : "/dashboard")}
+          onClick={() => router.push(isPlan ? "/dashboard/beli-plan" : renewApiKeyId ? "/dashboard/packages" : "/dashboard")}
           className="btn-accent mt-6 block w-full rounded-xl py-3 text-sm font-medium"
         >
-          {renewApiKeyId ? "Lihat Paket Saya" : "Lihat API Key di Dashboard"}
+          {isPlan ? "Lihat Plan Saya" : renewApiKeyId ? "Lihat Paket Saya" : "Lihat API Key di Dashboard"}
         </button>
       </div>
     );

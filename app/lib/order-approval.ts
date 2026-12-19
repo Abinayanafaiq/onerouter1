@@ -54,6 +54,11 @@ export async function approvePaidOrder(
 
     const now = new Date();
     const isWalletTopUp = order.packageId === WALLET_TOPUP_PACKAGE_ID;
+    const isPlan = pkg.productType === "UNLIMITED";
+    if ((order.productTypeSnapshot === "UNLIMITED") !== isPlan ||
+        (isPlan && (order.apiKeyId || !pkg.allowedModels.length || isWalletTopUp))) {
+      return { ok: false, error: "Konfigurasi plan tidak valid" };
+    }
     const isTokenPackage = pkg.productType === "TOKEN_PACKAGE";
     // Renew: order yang apiKeyId-nya sudah terisi sejak dibuat adalah
     // perpanjangan key paket lama — masa aktif ditambahkan ke key yang sama
@@ -91,7 +96,7 @@ export async function approvePaidOrder(
       }
 
       // Token packages grant quota only. They must never credit the PAYG wallet.
-      if (isTokenPackage) {
+      if (isTokenPackage || isPlan) {
         // RENEW: perpanjang key lama. Lempar error di sini me-rollback
         // transaksi — order tetap PENDING dan bisa dicoba ulang.
         if (isRenewal && order.apiKeyId) {
@@ -138,36 +143,36 @@ export async function approvePaidOrder(
 
         if (generated) {
           const apiKey = await tx.apiKey.create({
-          data: {
-            userId: order.userId,
-            key: generated.key,
-            keyHash: generated.keyHash,
-            prefix: generated.prefix,
-            last4: generated.last4,
-            masterApiKey: null,
-            name: pkg.name,
-            label: `${pkg.name} - ${paymentMethodLabel}`,
-            enabled: true,
-            tokenQuota: quota,
-            tokenUsed: 0,
-            billingMode: "TOKEN_PACKAGE",
-            // Paket khusus: batasi key hanya ke model yang diizinkan paketnya.
-            // Array kosong = tanpa batasan (semua model paket).
-            allowedModels: pkg.allowedModels ?? [],
-            expiresAt,
-            isActive: true,
-            lastResetDay: now,
-          },
-        });
-        await tx.order.update({
-          where: { id: order.id },
-          data: {
-            expiresAt,
-            apiKeyId: apiKey.id,
-            adminNote: `Paket token diaktifkan via ${paymentMethodLabel}`,
-          },
-        });
-        return { alreadyProcessed: false as const, newBalance: null };
+            data: {
+              userId: order.userId,
+              key: generated.key,
+              keyHash: generated.keyHash,
+              prefix: generated.prefix,
+              last4: generated.last4,
+              masterApiKey: null,
+              name: pkg.name,
+              label: `${pkg.name} - ${paymentMethodLabel}`,
+              enabled: true,
+              tokenQuota: isPlan ? 0n : quota,
+              tokenUsed: 0,
+              billingMode: isPlan ? "UNLIMITED" : "TOKEN_PACKAGE",
+              // Paket khusus: batasi key hanya ke model yang diizinkan paketnya.
+              // Array kosong = tanpa batasan (semua model paket).
+              allowedModels: pkg.allowedModels ?? [],
+              expiresAt,
+              isActive: true,
+              lastResetDay: now,
+            },
+          });
+          await tx.order.update({
+            where: { id: order.id },
+            data: {
+              expiresAt,
+              apiKeyId: apiKey.id,
+              adminNote: `${isPlan ? "Plan Unlimited" : "Paket token"} diaktifkan via ${paymentMethodLabel}`,
+            },
+          });
+          return { alreadyProcessed: false as const, newBalance: null };
         }
       }
 

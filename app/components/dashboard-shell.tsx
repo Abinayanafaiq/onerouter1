@@ -474,7 +474,6 @@ function SidebarContent({
     label: t(item.key),
     href: item.href,
     icon: item.icon,
-    badge: item.key === "buyPlan" ? t("soonBadge") : undefined,
   }));
   return (
     <>

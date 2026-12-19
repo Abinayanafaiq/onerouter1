@@ -1,3 +1,4 @@
+import { hasCurrentPlan } from "@/app/lib/package-orders";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { findPackage, PACKAGE_CRYPTO_ENABLED } from "@/app/lib/packages";
@@ -44,7 +45,13 @@ export default async function CheckoutPage({
     return null;
   }
 
+  const isPlan = pkg.productType === "UNLIMITED";
   const userId = (session.user as { id?: string }).id;
+
+  if (isPlan && (!userId || renewKeyId || pkg.stock <= 0 || await hasCurrentPlan(prisma, userId))) {
+    redirect({ href: "/dashboard/beli-plan", locale });
+    return null;
+  }
 
   // Mode renew: ?renew=<apiKeyId> — perpanjang key paket yang sama.
   // Key harus milik user, bertipe TOKEN_PACKAGE, dan berasal dari paket ini.
@@ -122,17 +129,17 @@ export default async function CheckoutPage({
       <main className="mx-auto w-full max-w-lg flex-1 px-4 py-12">
         {/* Back link */}
         <Link
-          href={renewalKey ? "/dashboard/packages" : "/pricing"}
+          href={isPlan ? "/dashboard/beli-plan" : renewalKey ? "/dashboard/packages" : "/pricing"}
           className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition hover:text-foreground"
         >
           <svg viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5">
             <path d="M19 12H5M11 18l-6-6 6-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          {renewalKey ? "Kembali ke Paket Saya" : "Kembali ke Paket"}
+          {isPlan ? "Kembali ke Beli Plan" : renewalKey ? "Kembali ke Paket Saya" : "Kembali ke Paket"}
         </Link>
 
         <h1 className="gradient-text mt-4 text-3xl font-bold tracking-tight">
-          {renewalKey ? "Perpanjang Paket" : "Checkout"}
+          {isPlan ? "Checkout Plan Unlimited" : renewalKey ? "Perpanjang Paket" : "Checkout"}
         </h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
           {renewalKey
@@ -168,7 +175,7 @@ export default async function CheckoutPage({
           <div className="mt-4 grid grid-cols-2 gap-2.5">
             <div className="rounded-xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-3">
               <div className="text-[11px] text-muted-foreground">Kuota Token</div>
-              <div className="mt-0.5 text-base font-bold">{tokenJt} Jt</div>
+              <div className="mt-0.5 text-base font-bold">{isPlan ? "Unlimited" : tokenJt + " Jt"}</div>
             </div>
             <div className="rounded-xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-3">
               <div className="text-[11px] text-muted-foreground">Masa Aktif</div>
@@ -176,6 +183,12 @@ export default async function CheckoutPage({
             </div>
           </div>
 
+          {isPlan && (
+            <p className="mt-3 text-sm text-zinc-200">
+              Maksimal {pkg.concurrency} request bersamaan per akun untuk plan ini.
+              Masa aktif dimulai setelah pembayaran dikonfirmasi. Tanpa perpanjangan otomatis.
+            </p>
+          )}
           {(pkg.allowedModels?.length ?? 0) > 0 && (
             <div className="mt-3.5 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3.5 py-2.5">
               <p className="text-xs leading-relaxed text-amber-300">
@@ -230,7 +243,7 @@ export default async function CheckoutPage({
             <p className="text-xs text-muted-foreground">
               {renewalKey
                 ? "Kuota kembali penuh & masa aktif diperpanjang otomatis setelah pembayaran terkonfirmasi."
-                : "API key & kuota otomatis aktif setelah pembayaran terkonfirmasi."}
+                : isPlan ? "Kunci API akan muncul di Beli Plan." : "API key & kuota otomatis aktif setelah pembayaran terkonfirmasi."}
             </p>
           </div>
         </div>
@@ -240,6 +253,7 @@ export default async function CheckoutPage({
         {/* Payment method */}
         <div className="mt-6">
           <CheckoutForm
+            isPlan={isPlan}
             packageId={packageId}
             amount={pkg.price}
             toksPrice={pkg.toksPrice}

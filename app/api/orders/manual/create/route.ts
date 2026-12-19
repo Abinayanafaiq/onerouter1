@@ -1,3 +1,4 @@
+import { PLAN_EXISTS, createPackageOrder } from "@/app/lib/package-orders";
 import { NextResponse } from "next/server";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
@@ -71,29 +72,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Stok habis" }, { status: 400 });
     }
 
-    const order = await prisma.$transaction(async (tx) => {
-      const created = await tx.order.create({
-        data: {
-          userId,
-          packageId: body.packageId,
-          amount: pkg.price,
-          whatsapp,
-          paymentMethod: "MANUAL",
-          status: "PENDING",
-          apiKeyId: renewApiKeyId,
-          productTypeSnapshot: pkg.productType,
-          tokenQuotaSnapshot: pkg.tokenQuota,
-          durationHoursSnapshot: pkg.durationDays * 24,
-        },
-      });
-
-      await tx.package.update({
-        where: { id: body.packageId },
-        data: { stock: { decrement: 1 } },
-      });
-
-      return created;
+    const order = await createPackageOrder(pkg, {
+      userId,
+      packageId: body.packageId,
+      amount: pkg.price,
+      whatsapp,
+      paymentMethod: "MANUAL",
+      status: "PENDING",
+      apiKeyId: renewApiKeyId,
+      productTypeSnapshot: pkg.productType,
+      tokenQuotaSnapshot: pkg.tokenQuota,
+      durationHoursSnapshot: pkg.durationDays * 24,
     });
+    if (!order) return NextResponse.json({ success: false, error: "Stok habis atau paket berubah. Muat ulang halaman." }, { status: 409 });
 
     if (wa.shouldSave) {
       await prisma.user.update({
@@ -104,6 +95,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, orderId: order.id });
   } catch (e) {
+    if (e instanceof Error && e.message === PLAN_EXISTS) {
+      return NextResponse.json({ success: false, error: PLAN_EXISTS }, { status: 409 });
+    }
     console.error("[manual/create] exception:", e);
     return NextResponse.json({ success: false, error: "Internal error" }, { status: 500 });
   }

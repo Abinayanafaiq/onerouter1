@@ -5,6 +5,7 @@ import { PackageEditor, type PackageData } from "./package-editor";
 import { PackageBrandIcon } from "@/app/components/package-brand-icon";
 
 const categories = [
+  { key: "unlimited", label: "Plan Unlimited" },
   { key: "general", label: "Semua model" },
   { key: "glm", label: "GLM" },
   { key: "kimi", label: "Kimi" },
@@ -21,6 +22,7 @@ const categories = [
 const brandKeys = ["glm", "kimi", "deepseek", "claude", "qwen", "gemini", "minimax"];
 
 function categoryOf(pkg: PackageData) {
+  if (pkg.productType === "UNLIMITED") return "unlimited";
   if (pkg.productType !== "TOKEN_PACKAGE") return "legacy";
   if (pkg.allowedModels.length === 0) return "general";
   const models = pkg.allowedModels.map((model) => model.toLowerCase());
@@ -57,7 +59,7 @@ export function PackagesManager({
           onClick={() => setShowAdd(!showAdd)}
           className="bg-neutral-100 text-neutral-900 px-3 py-1 rounded-md text-xs font-medium hover:bg-neutral-300 transition"
         >
-          {showAdd ? "Batal" : "+ Tambah Paket"}
+          {showAdd ? "Batal" : "+ Tambah Paket / Plan"}
         </button>
       </div>
 
@@ -90,7 +92,7 @@ export function PackagesManager({
                   : "border-neutral-700 bg-neutral-900 text-neutral-400 hover:border-neutral-500 hover:text-neutral-100"
               }`}
             >
-              <PackageBrandIcon group={key} className="h-5 w-5" />
+              {key === "unlimited" ? <span className="text-lg leading-none">∞</span> : <PackageBrandIcon group={key} className="h-5 w-5" />}
               {label}
               <span className={activeCategory === key ? "text-neutral-600" : "text-neutral-500"}>
                 {packages.filter((pkg) => categoryOf(pkg) === key).length}

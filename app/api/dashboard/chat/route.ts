@@ -103,6 +103,7 @@ async function handlePost(request: Request, live: LiveRequestContext) {
   const apiKey = await prisma.apiKey.findFirst({
     where: {
       userId,
+      billingMode: { not: "UNLIMITED" },
       isActive: true,
       enabled: true,
       OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],

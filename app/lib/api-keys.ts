@@ -72,7 +72,7 @@ export function toApiKeyView(k: ApiKeyRow): ApiKeyView {
 
 export async function listApiKeys(userId: string): Promise<ApiKeyView[]> {
   const keys = await prisma.apiKey.findMany({
-    where: { userId, deletedAt: null },
+    where: { userId, deletedAt: null, billingMode: { not: "UNLIMITED" } },
     orderBy: { createdAt: "desc" },
   });
   return keys.map(toApiKeyView);
@@ -138,7 +138,7 @@ export async function updateApiKey(
   patch: UpdateApiKeyInput,
 ): Promise<ApiKeyView | null> {
   const existing = await ownedKey(userId, keyId);
-  if (!existing) return null;
+  if (!existing || existing.billingMode === "UNLIMITED") return null;
 
   const data: Prisma.ApiKeyUpdateInput = {};
   if (patch.name !== undefined) {
@@ -236,6 +236,7 @@ export async function deleteApiKey(userId: string, keyId: string): Promise<Delet
     await prisma.apiKey.delete({ where: { id: keyId } });
     return "deleted";
   }
+  if (existing.billingMode === "UNLIMITED" && (!existing.expiresAt || existing.expiresAt > new Date())) return "package_active";
   if (packageKeyHasValue(existing)) return "package_active";
   // Re-check the guard in the write itself so a concurrent quota top-up or
   // renewal between the read and the update cannot slip through.

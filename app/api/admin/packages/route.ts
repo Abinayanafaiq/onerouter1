@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { planError, savePlanLimit } from "@/app/lib/plan-settings";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { writeAuditLog } from "@/app/lib/audit-log";
@@ -8,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 const ADMIN_MUTATION_LIMIT = 20;
 
-const PRODUCT_TYPES = ["LEGACY", "TOKEN_PACKAGE"] as const;
+const PRODUCT_TYPES = ["LEGACY", "TOKEN_PACKAGE", "UNLIMITED"] as const;
 type ProductType = (typeof PRODUCT_TYPES)[number];
 
 export async function POST(request: Request) {
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       name?: string;
       description?: string | null;
+      concurrency?: number;
       tokenQuota?: string | number;
       price?: number;
       toksPrice?: number | null;
@@ -51,7 +53,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Nama paket wajib diisi" }, { status: 400 });
     }
 
-    const tokenQuotaRaw = body.tokenQuota;
+    if (body.productType !== undefined && !(PRODUCT_TYPES as readonly string[]).includes(body.productType)) {
+      return NextResponse.json({ success: false, error: "Tipe produk tidak valid" }, { status: 400 });
+    }
+    const tokenQuotaRaw = body.productType === "UNLIMITED" ? 0 : body.tokenQuota;
     if (tokenQuotaRaw === undefined || tokenQuotaRaw === null || tokenQuotaRaw === "") {
       return NextResponse.json({ success: false, error: "Token quota wajib diisi" }, { status: 400 });
     }
@@ -121,21 +126,30 @@ export async function POST(request: Request) {
       allowedModels = (body.allowedModels as string[]).map((m) => m.trim()).filter(Boolean);
     }
 
-    const created = await prisma.package.create({
-      data: {
-        name,
-        description: body.description?.trim() || null,
-        tokenQuota,
-        price,
-        toksPrice,
-        durationDays,
-        sort,
-        stock,
-        isPromo: body.isPromo === true,
-        productType,
-        isActive,
-        allowedModels,
-      },
+    if (productType === "UNLIMITED") {
+      const error = await planError(body.concurrency, allowedModels, body.price, body.durationDays);
+      if (error) return NextResponse.json({ success: false, error }, { status: 400 });
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      const pkg = await tx.package.create({
+        data: {
+          name,
+          description: body.description?.trim() || null,
+          tokenQuota,
+          price,
+          toksPrice,
+          durationDays,
+          sort,
+          stock,
+          isPromo: productType !== "UNLIMITED" && body.isPromo === true,
+          productType,
+          isActive,
+          allowedModels,
+        },
+      });
+      if (productType === "UNLIMITED") await savePlanLimit(tx, pkg.id, body.concurrency!);
+      return pkg;
     });
 
     await writeAuditLog({ actorUserId: actorId, action: "package.create", target: created.id });

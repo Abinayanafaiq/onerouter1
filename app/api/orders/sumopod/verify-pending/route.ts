@@ -1,3 +1,4 @@
+import { cancelPending } from "@/app/lib/package-orders";
 import { NextResponse } from "next/server";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
@@ -20,15 +21,9 @@ export async function GET() {
     const userId = (session.user as { id: string }).id;
 
     const now = new Date();
-    const r = await prisma.order.updateMany({
-      where: {
-        userId,
-        paymentMethod: "SUMOPOD",
-        status: "PENDING",
-        sumopodExpiredAt: { lt: now },
-      },
-      data: { status: "CANCELLED", adminNote: "Payment link Sumopod expired" },
-    });
+    const r = await cancelPending({
+      userId, paymentMethod: "SUMOPOD", sumopodExpiredAt: { lt: now },
+    }, "Payment link Sumopod expired");
 
     return NextResponse.json({
       success: true,

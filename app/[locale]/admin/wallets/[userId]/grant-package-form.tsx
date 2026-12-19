@@ -94,7 +94,7 @@ export function GrantPackageForm({
           <option value="">— Pilih paket —</option>
           {packages.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name} · {Number(p.tokenQuota).toLocaleString("id-ID")} token · {p.durationDays} hari
+              {p.name} · {p.productType === "UNLIMITED" ? "Unlimited" : Number(p.tokenQuota).toLocaleString("id-ID") + " token"} · {p.durationDays} hari
               {p.productType === "LEGACY" ? " · LEGACY" : ""}
             </option>
           ))}

@@ -1,3 +1,5 @@
+import { acquirePlanSlot, recordPlanTokens } from "@/app/lib/plan-concurrency";
+import { hasPlanAccess, UNLIMITED, usageAccumulator } from "@/app/lib/unlimited";
 import { reportedCacheTokens } from "@/app/lib/payg";
 import { checkKeyAndUserRateLimit } from "@/app/lib/rate-limit";
 import {
@@ -151,20 +153,25 @@ async function handleChat(request: Request, live: LiveRequestContext) {
     console.warn(`[${ts()}] [v1/package/chat] auth gagal: API key tidak valid/kedaluwarsa dari ip=${clientIp}`);
     return apiError("API key tidak valid atau kedaluwarsa.", 401, "authentication_error", "invalid_api_key");
   }
-  if (apiKey.billingMode !== "TOKEN_PACKAGE") {
+  const plan = apiKey.billingMode === UNLIMITED;
+  if (plan && !hasPlanAccess(apiKey)) return apiError("Plan tidak aktif.", 403, "invalid_plan", "invalid_plan");
+  if (!plan && apiKey.billingMode !== "TOKEN_PACKAGE") {
     console.warn(`[${ts()}] [v1/package/chat] ditolak: key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId}) billingMode=${apiKey.billingMode} (bukan paket)`);
     return apiError("Endpoint ini hanya menerima API key paket.", 403, "invalid_api_key_mode", "package_key_required");
   }
-  if (!PACKAGE_UPSTREAM_API_KEY) {
+  if (!plan && !PACKAGE_UPSTREAM_API_KEY) {
     console.error(`[${ts()}] [v1/package/chat] PACKAGE_UPSTREAM_API_KEY belum diset di env`);
     return apiError("Upstream paket belum dikonfigurasi.", 503, "configuration_error", "package_upstream_unavailable");
   }
 
-  // Batas request berjalan bersamaan per user (diatur di /admin/settings).
+  // Plan punya batas sendiri lintas proses. Paket token memakai batas umum.
   // Dicek sebelum rate limit supaya penolakan di sini tidak memakan kuota RPM.
-  const slot = await acquireUserConcurrencySlot(apiKey.userId, live);
+  const slot = plan
+    ? await acquirePlanSlot(apiKey, live).catch(() => null)
+    : await acquireUserConcurrencySlot(apiKey.userId, live);
+  if (!slot) return apiError("Batas plan tidak tersedia.", 503, "configuration_error", "plan_unavailable");
   if (!slot.ok) {
-    console.warn(`[${ts()}] [v1/package/chat] concurrency limited key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId}) active=${slot.active} limit=${slot.limit}`);
+    if (!plan) console.warn(`[${ts()}] [v1/package/chat] concurrency limited key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId}) active=${slot.active} limit=${slot.limit}`);
     return Response.json(
       {
         error: {
@@ -178,6 +185,8 @@ async function handleChat(request: Request, live: LiveRequestContext) {
     );
   }
 
+  const signal = "signal" in slot && slot.signal instanceof AbortSignal
+    ? AbortSignal.any([request.signal, slot.signal]) : request.signal;
   const limit = checkKeyAndUserRateLimit(apiKey.id, apiKey.rateLimit, apiKey.userId, apiKey.user.rateLimit);
   if (!limit.allowed) {
     console.warn(`[${ts()}] [v1/package/chat] rate limited key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId}) retryAfter=${limit.retryAfter}s`);
@@ -216,7 +225,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
   if (
     keyAllowedModels.length > 0 &&
     !keyAllowedModels.includes(model.modelId) &&
-    !keyAllowedModels.includes(model.upstreamId)
+    (plan || !keyAllowedModels.includes(model.upstreamId))
   ) {
     console.warn(`[${ts()}] [v1/package/chat] model '${requestedModel}' tidak termasuk paket key=${apiKey.id} allowed=[${keyAllowedModels.join(",")}]`);
     return apiError(
@@ -231,13 +240,13 @@ async function handleChat(request: Request, live: LiveRequestContext) {
     return apiError(`Model '${requestedModel}' tidak mendukung streaming.`, 400, "invalid_request_error", "streaming_not_supported");
   }
 
-  const promptEstimate = estimatePromptTokens(body.messages);
+  const promptEstimate = plan ? 0 : estimatePromptTokens(body.messages);
   const requestedMax = typeof body.max_tokens === "number"
     ? body.max_tokens
     : typeof body.max_completion_tokens === "number" ? body.max_completion_tokens : 4096;
   const maxOutput = Math.min(Math.max(Math.floor(requestedMax), 1), 8192);
-  const reservation = await reservePackageTokens(apiKey.id, promptEstimate + maxOutput);
-  if (!reservation.ok) {
+  const reservation = plan ? null : await reservePackageTokens(apiKey.id, promptEstimate + maxOutput);
+  if (reservation && !reservation.ok) {
     console.warn(`[${ts()}] [v1/package/chat] kuota tidak cukup key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId}) butuh=${promptEstimate + maxOutput} (prompt~${promptEstimate} + maxOut=${maxOutput})`);
     return apiError("Kuota paket tidak mencukupi. Silakan beli paket baru.", 402, "insufficient_quota", "package_quota_exhausted");
   }
@@ -245,7 +254,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
   // Request gagal karena upstream ikut dicatat supaya uptime paket di halaman
   // status tidak hanya berisi request sukses. Best-effort, tidak pernah throw.
   const logUpstreamFailure = (statusCode: number) =>
-    createApiRequestLog({
+    plan ? undefined : createApiRequestLog({
       apiKeyId: apiKey.id,
       userId: apiKey.userId,
       provider: model.provider,
@@ -267,6 +276,9 @@ async function handleChat(request: Request, live: LiveRequestContext) {
   // Kalau beberapa upstream melayani model yang sama, dicoba sesuai urutan
   // prioritas admin dan dilempar ke upstream berikutnya kalau gagal.
   const backupUpstreams = await resolveBackupUpstreams(model.modelId);
+  if (!backupUpstreams.length && !PACKAGE_UPSTREAM_API_KEY) {
+    return apiError("Upstream belum dikonfigurasi.", 503, "configuration_error", "package_upstream_unavailable");
+  }
   const targets = backupUpstreams.length > 0
     ? backupUpstreams.map((b) => ({
         url: `${b.url}/chat/completions`,
@@ -350,7 +362,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
     // Hanya upstream backup yang bukan kandidat terakhir yang boleh failover.
     const canFailover = i + 1 < targets.length;
     body.model = target.model;
-    console.log(
+    if (!plan) console.log(
       `[${ts()}] [v1/package/chat] forwarding to: ${target.url} model=${requestedModel}->${body.model}${target.label ? ` (${target.label}, ${i + 1}/${targets.length})` : ""} stream=${isStream} reserved=${promptEstimate + maxOutput} key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId})`,
     );
 
@@ -365,21 +377,21 @@ async function handleChat(request: Request, live: LiveRequestContext) {
         method: "POST",
         headers: outHeaders,
         body: outBody,
-        signal: request.signal,
+        signal,
       });
     } catch (err) {
       const reason = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
-      if (canFailover && !request.signal.aborted) {
-        logFailover(`[v1/package/chat] ${target.label || "upstream"} tidak terjangkau (${reason}), failover ke upstream berikutnya key=${apiKey.id}`);
+      if (canFailover && !signal.aborted) {
+        if (!plan) logFailover(`[v1/package/chat] ${target.label || "upstream"} tidak terjangkau (${reason}), failover ke upstream berikutnya key=${apiKey.id}`);
         continue;
       }
       console.error(`[${ts()}] [v1/package/chat] gagal menghubungi upstream${target.label ? ` ${target.label}` : ""}: ${reason}${request.signal.aborted ? " (client abort)" : ""}`);
-      await releasePackageTokens(reservation.id);
+      if (reservation) await releasePackageTokens(reservation.id);
       // Client yang membatalkan request bukan gangguan layanan.
-      if (!request.signal.aborted) await logUpstreamFailure(502);
+      if (!signal.aborted) await logUpstreamFailure(502);
       return apiError("Gagal menghubungi upstream paket.", 502, "api_error", "upstream_unavailable");
     }
-    console.log(`[${ts()}] [v1/package/chat] upstream status:`, upstream.status);
+    if (!plan) console.log(`[${ts()}] [v1/package/chat] upstream status:`, upstream.status);
     if (!upstream.ok) {
       failureContext = describeUpstreamFailure({
         target,
@@ -394,7 +406,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
 
     if (!upstream.ok && canFailover && isBackupFailoverStatus(upstream.status)) {
       const text = await upstream.text().catch(() => "");
-      logFailover(
+      if (!plan) logFailover(
         `[v1/package/chat] ${target.label} error ${upstream.status}, failover ke upstream berikutnya key=${apiKey.id}: ${text.slice(0, 200)} | ${failureContext}`,
       );
       continue;
@@ -404,12 +416,12 @@ async function handleChat(request: Request, live: LiveRequestContext) {
 
   if (!upstream.ok) {
     const upstreamMessage = await upstream.text().catch(() => "");
-    console.error(
+    if (!plan) console.error(
       `[${ts()}] [v1/package/chat] upstream error: ${upstream.status} ${upstreamMessage.slice(0, 500).replace(/\s*\n\s*/g, " ")}` +
         ` | model=${requestedModel}->${body.model} stream=${isStream} key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId}) | ${failureContext}`,
     );
-    await releasePackageTokens(reservation.id);
-    console.log(`[${ts()}] [v1/package/chat] reservation released (upstream error)`);
+    if (reservation) await releasePackageTokens(reservation.id);
+    if (!plan) console.log(`[${ts()}] [v1/package/chat] reservation released (upstream error)`);
     await logUpstreamFailure(upstream.status);
     // Sanitize: never forward the upstream body — it may name the real
     // provider or leak upstream billing/quota state.
@@ -418,11 +430,13 @@ async function handleChat(request: Request, live: LiveRequestContext) {
   }
 
   if (isStream && upstream.body) {
-    console.log(`[${ts()}] [v1/package/chat] streaming dimulai model=${model.upstreamId} key=${apiKey.id}`);
+    if (!plan) console.log(`[${ts()}] [v1/package/chat] streaming dimulai model=${model.upstreamId} key=${apiKey.id}`);
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
     const reader = upstream.body.getReader();
     let buffer = "";
+    const planUsage = plan ? usageAccumulator() : null;
+    let cancelled = false;
     let inputTokens = 0;
     let cachedInputTokens = 0;
     let outputTokens = 0;
@@ -437,6 +451,25 @@ async function handleChat(request: Request, live: LiveRequestContext) {
             controller.enqueue(encoder.encode(`${out}\n`));
           }
         };
+        function processLine(line: string) {
+          const payload = line.startsWith("data:") ? line.slice(5).trim() : "";
+          if (payload === "[DONE]") return;
+          if (payload) {
+            try {
+              const parsed = JSON.parse(payload) as { usage?: unknown };
+              if (planUsage) planUsage.add(parsed.usage);
+              else if (parsed.usage) {
+                const usage = normalizedUsage(parsed.usage);
+                inputTokens = usage.input;
+                outputTokens = usage.output;
+                cachedInputTokens = usage.cached ?? cachedInputTokens;
+              }
+            } catch {
+              // Forward content chunks that aren't JSON.
+            }
+          }
+          if (!cancelled) forward(sanitizeStreamErrorLine(line, plan ? null : "[v1/package/chat]", () => describeRequestShape(body)));
+        }
         try {
           while (true) {
             const { done, value } = await reader.read();
@@ -444,64 +477,55 @@ async function handleChat(request: Request, live: LiveRequestContext) {
             buffer += decoder.decode(value, { stream: true });
             const lines = buffer.split("\n");
             buffer = lines.pop() || "";
-            for (const line of lines) {
-              const payload = line.startsWith("data:") ? line.slice(5).trim() : "";
-              if (payload && payload !== "[DONE]") {
-                try {
-                  const parsed = JSON.parse(payload) as { usage?: unknown };
-                  if (parsed.usage) {
-                    const usage = normalizedUsage(parsed.usage);
-                    inputTokens = usage.input;
-                    outputTokens = usage.output;
-                    cachedInputTokens = usage.cached ?? cachedInputTokens;
-                  }
-                } catch {
-                  // Content chunks are forwarded unchanged even if not JSON.
-                }
-              }
-              if (payload !== "[DONE]") forward(sanitizeStreamErrorLine(line, "[v1/package/chat]", () => describeRequestShape(body)));
-            }
+            for (const line of lines) processLine(line);
           }
-          if (buffer && !buffer.includes("[DONE]")) forward(buffer);
+          if (buffer) processLine(buffer);
         } catch (err) {
           const reason = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
           console.error(`[${ts()}] [v1/package/chat] error saat membaca stream upstream: ${reason}`);
           throw err;
         } finally {
-          if (dsmlFixer) {
+          if (dsmlFixer && !cancelled) {
             for (const out of dsmlFixer.flush()) controller.enqueue(encoder.encode(`${out}\n`));
             if (dsmlFixer.recovered > 0) {
               console.log(`[${ts()}] [v1/package/chat] ubah ${dsmlFixer.recovered} tool call DSML bocor jadi tool_calls (stream) key=${apiKey.id}`);
             }
           }
-          // If the vendor omits usage, charge conservative local estimates rather than a free request.
-          if (inputTokens + outputTokens === 0) {
-            console.warn(`[${ts()}] [v1/package/chat] upstream tidak mengirim usage; tagih estimasi prompt~${promptEstimate} out=${maxOutput} key=${apiKey.id}`);
-            cachedInputTokens = 0;
-            inputTokens = promptEstimate;
-            outputTokens = maxOutput;
+          if (reservation) {
+            // If the vendor omits usage, charge conservative local estimates rather than a free request.
+            if (inputTokens + outputTokens === 0) {
+              console.warn(`[${ts()}] [v1/package/chat] upstream tidak mengirim usage; tagih estimasi prompt~${promptEstimate} out=${maxOutput} key=${apiKey.id}`);
+              cachedInputTokens = 0;
+              inputTokens = promptEstimate;
+              outputTokens = maxOutput;
+            }
+            const settled = await settlePackageTokens({
+              reservationId: reservation.id,
+              apiKeyId: apiKey.id,
+              userId: apiKey.userId,
+              resolvedModel: model,
+              inputTokens,
+              cachedInputTokens,
+              outputTokens,
+              requestMeta: meta(200),
+            });
+            if (settled.ok) {
+              console.log(`[${ts()}] [v1/package/chat] stream settled: in=${inputTokens} out=${outputTokens} dur=${Date.now() - startedAt}ms key=${apiKey.id}`);
+              if (!cancelled) controller.enqueue(encoder.encode(`: x_package_usage ${JSON.stringify(settled.usage)}\n\n`));
+            } else {
+              console.error(`[${ts()}] [v1/package/chat] settle GAGAL (stream): in=${inputTokens} out=${outputTokens} reservation=${reservation.id} key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId})`);
+            }
+          } else if (planUsage) {
+            await recordPlanTokens(apiKey.id, planUsage.total());
           }
-          const settled = await settlePackageTokens({
-            reservationId: reservation.id,
-            apiKeyId: apiKey.id,
-            userId: apiKey.userId,
-            resolvedModel: model,
-            inputTokens,
-            cachedInputTokens,
-            outputTokens,
-            requestMeta: meta(200),
-          });
-          if (settled.ok) {
-            console.log(`[${ts()}] [v1/package/chat] stream settled: in=${inputTokens} out=${outputTokens} dur=${Date.now() - startedAt}ms key=${apiKey.id}`);
-            controller.enqueue(encoder.encode(`: x_package_usage ${JSON.stringify(settled.usage)}\n\n`));
-          } else {
-            console.error(`[${ts()}] [v1/package/chat] settle GAGAL (stream): in=${inputTokens} out=${outputTokens} reservation=${reservation.id} key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId})`);
+          if (!cancelled) {
+            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+            controller.close();
           }
-          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-          controller.close();
         }
       },
       async cancel() {
+        cancelled = true;
         await reader.cancel().catch(() => {});
       },
     });
@@ -521,9 +545,9 @@ async function handleChat(request: Request, live: LiveRequestContext) {
   try {
     data = JSON.parse(raw) as Record<string, unknown>;
   } catch {
-    console.error(`[${ts()}] [v1/package/chat] upstream balas bukan JSON valid (status ${upstream.status}):`, raw.slice(0, 500));
-    await releasePackageTokens(reservation.id);
-    console.log(`[${ts()}] [v1/package/chat] reservation released (invalid upstream response)`);
+    if (!plan) console.error(`[${ts()}] [v1/package/chat] upstream balas bukan JSON valid (status ${upstream.status}):`, raw.slice(0, 500));
+    if (reservation) await releasePackageTokens(reservation.id);
+    if (!plan) console.log(`[${ts()}] [v1/package/chat] reservation released (invalid upstream response)`);
     await logUpstreamFailure(502);
     return apiError("Upstream mengembalikan respons yang tidak valid.", 502, "api_error", "invalid_upstream_response");
   }
@@ -533,6 +557,13 @@ async function handleChat(request: Request, live: LiveRequestContext) {
       console.log(`[${ts()}] [v1/package/chat] ubah ${recovered} tool call DSML bocor jadi tool_calls key=${apiKey.id}`);
     }
   }
+  if (!reservation) {
+    const usage = usageAccumulator();
+    usage.add(data.usage);
+    await recordPlanTokens(apiKey.id, usage.total());
+    return Response.json(data, { headers: corsHeaders() });
+  }
+
   let { input, output, cached } = normalizedUsage(data.usage);
   if (input + output === 0) {
     console.warn(`[${ts()}] [v1/package/chat] usage 0/0 dari upstream; tagih estimasi prompt~${promptEstimate} out=${maxOutput} key=${apiKey.id}`);

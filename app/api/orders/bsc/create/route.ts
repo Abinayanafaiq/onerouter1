@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     const { packageId } = body;
 
     const pkg = await findPackage(packageId);
-    if (!pkg) {
+    if (!pkg || pkg.productType === "UNLIMITED") {
       return NextResponse.json({ success: false, error: "Paket tidak ditemukan" }, { status: 400 });
     }
 

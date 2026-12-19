@@ -1,3 +1,4 @@
+import { claimStock, ensureSinglePlan, PLAN_EXISTS } from "@/app/lib/package-orders";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { auth } from "@/app/lib/auth";
@@ -91,6 +92,7 @@ export async function POST(request: Request) {
     const whatsapp = wa.whatsapp ?? "";
 
     const created = await prisma.$transaction(async (tx) => {
+      if (pkg.productType === "UNLIMITED") await ensureSinglePlan(tx, userId);
       const wallet = await tx.wallet.upsert({
         where: { userId },
         update: {},
@@ -119,11 +121,7 @@ export async function POST(request: Request) {
       });
 
       // Kurangi stok secara atomik (berlaku juga untuk renew).
-      const stocked = await tx.package.updateMany({
-        where: { id: pkg.id, stock: { gte: 1 } },
-        data: { stock: { decrement: 1 } },
-      });
-      if (stocked.count === 0) {
+      if (!(await claimStock(tx, pkg))) {
         throw new Error("Stok habis");
       }
 
@@ -145,7 +143,7 @@ export async function POST(request: Request) {
 
     if ("error" in created) {
       const msg = created.error;
-      const status = /tidak cukup|Stok habis/.test(msg) ? 400 : 500;
+      const status = msg === PLAN_EXISTS ? 409 : /tidak cukup|Stok habis/.test(msg) ? 400 : 500;
       return NextResponse.json({ success: false, error: msg }, { status });
     }
 
@@ -166,10 +164,11 @@ export async function POST(request: Request) {
       // Kompensasi: refund saldo, kembalikan stok, batalkan order.
       console.error(`[toks/create] activation failed for order=${order.id}: ${approval.error} — refunding`);
       await prisma.$transaction(async (tx) => {
-        await tx.order.updateMany({
+        const cancelled = await tx.order.updateMany({
           where: { id: order.id, status: "PENDING" },
           data: { status: "CANCELLED", adminNote: `Aktivasi TOKS gagal, saldo di-refund: ${approval.error}` },
         });
+        if (!cancelled.count) return;
         const wallet = await tx.wallet.upsert({
           where: { userId },
           update: {},

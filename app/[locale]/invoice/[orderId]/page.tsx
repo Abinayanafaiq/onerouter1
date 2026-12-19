@@ -60,6 +60,7 @@ export default async function InvoicePage({
 
   const details: string[] = [];
   if (!isTopUp) {
+    if (order.productTypeSnapshot === "UNLIMITED") details.push("Unlimited");
     const quota = order.tokenQuotaSnapshot ?? order.package.tokenQuota;
     if (quota > BigInt(0)) details.push(t("quota", { tokens: Number(quota).toLocaleString(locale) }));
     const hours = order.durationHoursSnapshot ?? order.package.durationDays * 24;

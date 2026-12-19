@@ -1168,7 +1168,7 @@ export function describeRequestShape(body: Record<string, unknown>): string {
 
 export function sanitizeStreamErrorLine(
   line: string,
-  logTag: string,
+  logTag: string | null,
   // Lazy: describing a large body is expensive and this runs on every SSE line.
   requestShape?: () => string,
 ): string {
@@ -1182,8 +1182,8 @@ export function sanitizeStreamErrorLine(
     return line;
   }
   if (!parsed.error) return line;
-  console.error(`${logTag} upstream mid-stream error:`, payload.slice(0, 500));
-  if (requestShape) console.error(`${logTag} request shape: ${requestShape().slice(0, 4000)}`);
+  if (logTag) console.error(`${logTag} upstream mid-stream error:`, payload.slice(0, 500));
+  if (logTag && requestShape) console.error(`${logTag} request shape: ${requestShape().slice(0, 4000)}`);
   const err = (typeof parsed.error === "object" ? parsed.error : {}) as { code?: unknown; status?: unknown };
   const rawStatus = Number(err.code ?? err.status);
   const status = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus < 600 ? rawStatus : 502;

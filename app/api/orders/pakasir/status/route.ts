@@ -1,3 +1,4 @@
+import { cancelPending } from "@/app/lib/package-orders";
 import { NextResponse } from "next/server";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
@@ -85,10 +86,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: true, status: "APPROVED" });
     }
     if (detail.transaction.status === "canceled") {
-      await prisma.order.updateMany({
-        where: { id: order.id, status: "PENDING" },
-        data: { status: "CANCELLED" },
-      });
+      await cancelPending({ id: order.id, status: "PENDING" });
       return NextResponse.json({ success: true, status: "CANCELLED" });
     }
 

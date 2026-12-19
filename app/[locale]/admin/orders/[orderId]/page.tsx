@@ -103,7 +103,9 @@ export default async function AdminOrderDetailPage({
             </code>
           </div>
           <div className="text-xs text-neutral-500">
-            {(Number(order.apiKey.tokenUsed) / 1_000_000).toFixed(1)} / {(Number(order.apiKey.tokenQuota) / 1_000_000).toFixed(0)} Jt
+            {order.apiKey.billingMode === "UNLIMITED"
+              ? "Unlimited · " + order.apiKey.tokenUsed.toLocaleString("id-ID") + " token terpakai"
+              : <>{(Number(order.apiKey.tokenUsed) / 1_000_000).toFixed(1)} / {(Number(order.apiKey.tokenQuota) / 1_000_000).toFixed(0)} Jt</>}
           </div>
         </div>
       )}

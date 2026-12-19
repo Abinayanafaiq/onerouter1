@@ -109,7 +109,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
     return errorResponse("Invalid API key or key expired", 401, "authentication_error");
   }
   console.log("[v1/chat] auth ok, keyId:", apiKey.id);
-  if (apiKey.billingMode === "TOKEN_PACKAGE") {
+  if (apiKey.billingMode === "TOKEN_PACKAGE" || apiKey.billingMode === "UNLIMITED") {
     return errorResponse(
       "API key paket hanya dapat digunakan melalui /v1/package/chat/completions.",
       403,

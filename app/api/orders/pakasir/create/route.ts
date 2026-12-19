@@ -1,3 +1,4 @@
+import { PLAN_EXISTS, createPackageOrder, cancelPending } from "@/app/lib/package-orders";
 import { NextResponse } from "next/server";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
@@ -83,21 +84,20 @@ export async function POST(request: Request) {
       );
     }
 
-    const order = await prisma.order.create({
-      data: {
-        userId,
-        packageId: body.packageId,
-        amount: pkg.price,
-        whatsapp,
-        paymentMethod: "PAKASIR",
-        pakasirMethod: "qris",
-        status: "PENDING",
-        apiKeyId: renewApiKeyId,
-        productTypeSnapshot: pkg.productType,
-        tokenQuotaSnapshot: pkg.tokenQuota,
-        durationHoursSnapshot: pkg.durationDays * 24,
-      },
+    const order = await createPackageOrder(pkg, {
+      userId,
+      packageId: body.packageId,
+      amount: pkg.price,
+      whatsapp,
+      paymentMethod: "PAKASIR",
+      pakasirMethod: "qris",
+      status: "PENDING",
+      apiKeyId: renewApiKeyId,
+      productTypeSnapshot: pkg.productType,
+      tokenQuotaSnapshot: pkg.tokenQuota,
+      durationHoursSnapshot: pkg.durationDays * 24,
     });
+    if (!order) return NextResponse.json({ success: false, error: "Stok habis atau paket berubah. Muat ulang halaman." }, { status: 409 });
 
     if (wa.shouldSave) {
       await prisma.user.update({
@@ -106,10 +106,6 @@ export async function POST(request: Request) {
       }).catch(() => {});
     }
 
-    await prisma.package.update({
-      where: { id: body.packageId },
-      data: { stock: { decrement: 1 } },
-    });
     // API v2: buat transaksi QRIS — response berisi txn_id (disimpan untuk
     // cek status) dan qr_string (ditampilkan sebagai QR di halaman checkout).
     const createResult = await createTransaction({
@@ -119,14 +115,7 @@ export async function POST(request: Request) {
     });
 
     if (!createResult.ok) {
-      await prisma.order.update({
-        where: { id: order.id },
-        data: { status: "CANCELLED", adminNote: createResult.error },
-      });
-      await prisma.package.update({
-        where: { id: body.packageId },
-        data: { stock: { increment: 1 } },
-      });
+      await cancelPending({ id: order.id }, createResult.error);
       return NextResponse.json({ success: false, error: createResult.error }, { status: 502 });
     }
 
@@ -156,6 +145,9 @@ export async function POST(request: Request) {
       expiredAt: expiredAt?.toISOString() ?? null,
     });
   } catch (e) {
+    if (e instanceof Error && e.message === PLAN_EXISTS) {
+      return NextResponse.json({ success: false, error: PLAN_EXISTS }, { status: 409 });
+    }
     console.error("[pakasir/create] exception:", e);
     return NextResponse.json({ success: false, error: "Internal server error" }, { status: 500 });
   }

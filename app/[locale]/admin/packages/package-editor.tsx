@@ -8,6 +8,7 @@ export type PackageData = {
   name: string;
   description: string | null;
   tokenQuota: string;
+  concurrency?: number;
   price: number;
   toksPrice: number | null;
   durationDays: number;
@@ -75,6 +76,7 @@ export function PackageEditor({
   const [form, setForm] = useState({
     name: pkg?.name ?? "",
     description: pkg?.description ?? "",
+    concurrency: String(pkg?.concurrency ?? 2),
     tokenQuota: pkg?.tokenQuota ?? "",
     price: String(pkg?.price ?? 0),
     toksPrice: pkg?.toksPrice != null ? String(pkg.toksPrice) : "",
@@ -96,6 +98,9 @@ export function PackageEditor({
     setForm((f) => ({ ...f, [key]: value }));
   }
 
+  const unlimited = form.productType === "UNLIMITED";
+  const selected = form.allowedModels.split(",").map(m => m.trim()).filter(Boolean);
+
   async function save() {
     setSaving(true);
     setMsg(null);
@@ -104,20 +109,18 @@ export function PackageEditor({
       const payload = {
         name: form.name,
         description: form.description || null,
-        tokenQuota: form.tokenQuota,
+        tokenQuota: unlimited ? "0" : form.tokenQuota,
+        concurrency: unlimited ? Number(form.concurrency) : undefined,
         price: parseInt(form.price, 10) || 0,
         // Kosong = null = paket tidak bisa dibeli pakai saldo TOKS.
         toksPrice: form.toksPrice.trim() === "" ? null : parseInt(form.toksPrice, 10) || null,
-        durationDays: parseInt(form.durationDays, 10) || 1,
+        durationDays: unlimited ? Number(form.durationDays) : parseInt(form.durationDays, 10) || 1,
         sort: parseInt(form.sort, 10) || 0,
-        stock: parseInt(form.stock, 10) || 0,
+        stock: !isCreate && Number(form.stock) === pkg?.stock ? undefined : parseInt(form.stock, 10) || 0,
         isPromo: form.isPromo,
         productType: form.productType,
         isActive: form.isActive,
-        allowedModels: form.allowedModels
-          .split(",")
-          .map((m) => m.trim())
-          .filter(Boolean),
+        allowedModels: selected,
       };
 
       const res = await fetch(
@@ -197,7 +200,7 @@ export function PackageEditor({
           )}
         </div>
         <div className="hidden sm:flex items-center gap-4 text-xs text-neutral-400 font-mono shrink-0">
-          <span>{compactNumber.format(Number(pkg.tokenQuota) || 0)} token</span>
+          <span>{unlimited ? "∞ · " + pkg.concurrency + " bersamaan" : compactNumber.format(Number(pkg.tokenQuota) || 0) + " token"}</span>
           <span>Rp{pkg.price.toLocaleString("id-ID")}</span>
           <span>{pkg.durationDays} hari</span>
           <span>stok {pkg.stock}</span>
@@ -212,7 +215,7 @@ export function PackageEditor({
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-medium text-sm text-neutral-200">
-            {isCreate ? "Paket Baru" : pkg.name}
+            {isCreate ? unlimited ? "Plan Unlimited baru" : "Paket Baru" : pkg.name}
           </span>
           {!isCreate && (
             <code className="text-xs text-neutral-500 font-mono">{pkg.id}</code>
@@ -220,12 +223,12 @@ export function PackageEditor({
           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-neutral-800 text-neutral-400">
             {form.productType}
           </span>
-          {form.allowedModels.trim() && (
+          {!unlimited && form.allowedModels.trim() && (
             <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-900/40 text-amber-400">
               Paket Khusus
             </span>
           )}
-          {form.isPromo && (
+          {!unlimited && form.isPromo && (
             <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-900/40 text-rose-300">Promo</span>
           )}
         </div>
@@ -263,15 +266,22 @@ export function PackageEditor({
         </Field>
         <Field label="Tipe Produk">
           <select
+            disabled={pkg?.productType === "UNLIMITED"}
             value={form.productType}
             onChange={(e) => set("productType", e.target.value)}
             className={inputClass}
           >
-            <option value="TOKEN_PACKAGE">TOKEN_PACKAGE</option>
+            <option value="TOKEN_PACKAGE">Paket token</option>
+            {(isCreate || unlimited) && <option value="UNLIMITED">Plan Unlimited</option>}
             <option value="LEGACY">LEGACY</option>
           </select>
         </Field>
-        <Field label="Token Quota">
+        {unlimited ? (
+          <Field label="Maks. request bersamaan">
+            <input type="number" min="1" max="1000" value={form.concurrency}
+              onChange={e => set("concurrency", e.target.value)} className={inputClass} />
+          </Field>
+        ) : <Field label="Token Quota">
           <input
             type="number"
             min="0"
@@ -280,7 +290,7 @@ export function PackageEditor({
             className={inputClass}
             placeholder="contoh: 20000000"
           />
-        </Field>
+        </Field>}
         <Field label="Sort Order">
           <input
             type="number"
@@ -333,12 +343,12 @@ export function PackageEditor({
             className={inputClass}
           />
         </Field>
-        <Field label="Paket Promo">
+        {unlimited ? <p className="text-xs text-neutral-400">Batas bersamaan juga berlaku untuk pembeli lama. Model dan durasi berlaku untuk aktivasi baru.</p> : <Field label="Paket Promo">
           <div className="flex items-center gap-2 h-[34px]">
             <Toggle checked={form.isPromo} onChange={(v) => set("isPromo", v)} label="Paket promo" />
             <span className="text-xs text-neutral-400">{form.isPromo ? "Promo (tidak bisa diperpanjang)" : "Reguler"}</span>
           </div>
-        </Field>
+        </Field>}
         {isCreate && (
           <Field label="Status">
             <div className="flex items-center gap-2 h-[34px]">
@@ -365,7 +375,21 @@ export function PackageEditor({
         />
       </Field>
 
-      <Field label="Model Khusus (opsional — pisahkan dengan koma; kosong = semua model paket)">
+      {unlimited ? (
+        <fieldset className="space-y-2">
+          <legend className="text-xs text-neutral-300">Model plan · pilih minimal satu</legend>
+          {availableModels.length === 0 && <p className="text-xs text-amber-300">Aktifkan model paket dahulu di menu Model.</p>}
+          <div className="grid gap-2 sm:grid-cols-2">
+            {Array.from(new Set([...availableModels, ...selected])).map(id => (
+              <label key={id} className="flex items-center gap-2 rounded-lg border border-white/10 p-2 text-xs break-all">
+                <input type="checkbox" checked={selected.includes(id)}
+                  onChange={e => set("allowedModels", (e.target.checked ? [...selected, id] : selected.filter(v => v !== id)).join(", "))} />
+                {id}{!availableModels.includes(id) && " (nonaktif)"}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : <Field label="Model Khusus (opsional — pisahkan dengan koma; kosong = semua model paket)">
         <input
           type="text"
           value={form.allowedModels}
@@ -378,7 +402,7 @@ export function PackageEditor({
             Model paket tersedia: {availableModels.join(", ")}
           </p>
         )}
-      </Field>
+      </Field>}
 
       <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-neutral-800">
         <button

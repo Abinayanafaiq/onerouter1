@@ -1,3 +1,4 @@
+import { cancelPending } from "@/app/lib/package-orders";
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import {
@@ -81,10 +82,7 @@ export async function POST(request: Request) {
 
     // 2. Payment gagal / kadaluarsa: batalkan order yang masih PENDING.
     if (event.event_type === "payment.failed" || event.event_type === "payment.expired") {
-      const r = await prisma.order.updateMany({
-        where: { id: order.id, status: "PENDING" },
-        data: { status: "CANCELLED", adminNote: `Sumopod: ${event.event_type}` },
-      });
+      const r = await cancelPending({ id: order.id, status: "PENDING" }, `Sumopod: ${event.event_type}`);
       console.log(`[sumopod/webhook] ${event.event_type}, cancelled=${r.count} order=${order.id}`);
       return NextResponse.json({ ok: true, cancelled: r.count > 0 });
     }

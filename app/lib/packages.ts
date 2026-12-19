@@ -1,7 +1,8 @@
+import { planLimits, planError } from "./plan-settings";
 import { prisma } from "./prisma";
 import type { Package } from "@prisma/client";
 
-export type PackageDef = Package & { features: string[]; highlight?: boolean };
+export type PackageDef = Package & { features: string[]; highlight?: boolean; concurrency?: number };
 
 /**
  * Set true untuk mengaktifkan kembali pembayaran crypto (BTCPay & USDT BEP20)
@@ -87,5 +88,10 @@ export async function getAllPackages(): Promise<PackageDef[]> {
 export async function findPackage(id: string): Promise<PackageDef | null> {
   const p = await prisma.package.findUnique({ where: { id } });
   if (!p || !p.isActive) return null;
+  if (p.productType === "UNLIMITED") {
+    const concurrency = (await planLimits([p.id])).get(p.id);
+    if (await planError(concurrency, p.allowedModels, p.price, p.durationDays)) return null;
+    return { ...p, concurrency, features: ["Tanpa kuota token", formatDuration(p.durationDays)] };
+  }
   return enrich(p);
 }

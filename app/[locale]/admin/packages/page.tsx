@@ -1,3 +1,4 @@
+import { planLimits } from "@/app/lib/plan-settings";
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
 import { listUserTokenPackages } from "@/app/lib/admin-api-keys";
@@ -20,8 +21,10 @@ export default async function AdminPackagesPage() {
     }),
   ]);
 
+  const limits = await planLimits(packages.filter(p => p.productType === "UNLIMITED").map(p => p.id));
   const data = packages.map((p) => ({
     id: p.id,
+    concurrency: limits.get(p.id),
     name: p.name,
     description: p.description,
     tokenQuota: p.tokenQuota.toString(),
@@ -40,7 +43,7 @@ export default async function AdminPackagesPage() {
     <div className="space-y-10">
       <div className="space-y-4 max-w-3xl">
         <div>
-          <h1 className="text-xl font-bold text-neutral-100">Paket &amp; Stok</h1>
+          <h1 className="text-xl font-bold text-neutral-100">Paket, plan &amp; stok</h1>
           <p className="text-xs text-neutral-500 mt-0.5">
             Tambah, edit, atau hapus paket. Paket yang sudah punya pesanan tidak bisa dihapus — nonaktifkan saja.
           </p>

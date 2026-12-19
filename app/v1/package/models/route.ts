@@ -1,3 +1,4 @@
+import { UNLIMITED, hasPlanAccess } from "@/app/lib/unlimited";
 import { authenticateRequest, errorResponse, getClientIp } from "@/app/lib/proxy-utils";
 import { getEnabledPackageModels } from "@/app/lib/package-models";
 import { prisma } from "@/app/lib/prisma";
@@ -20,14 +21,17 @@ export async function GET(request: Request) {
     clientIp: getClientIp(request.headers),
   });
   if (!key) return errorResponse("API key tidak valid atau kedaluwarsa.", 401, "authentication_error");
-  if (key.billingMode !== "TOKEN_PACKAGE") {
+  const plan = key.billingMode === UNLIMITED;
+  if (plan && !hasPlanAccess(key)) return errorResponse("Plan tidak aktif.", 403, "invalid_plan");
+  if (!plan && key.billingMode !== "TOKEN_PACKAGE") {
     return errorResponse("Endpoint ini hanya menerima API key paket.", 403, "invalid_api_key_mode", "package_key_required");
   }
-  if (key.tokenUsed >= key.tokenQuota) {
+  if (!plan && key.tokenUsed >= key.tokenQuota) {
     return errorResponse("Kuota paket telah habis. Silakan beli paket baru.", 402, "insufficient_quota", "package_quota_exhausted");
   }
 
-  const models = await getEnabledPackageModels();
+  const all = await getEnabledPackageModels();
+  const models = plan ? all.filter(m => key.allowedModels.includes(m.modelId)) : all;
   // PackageModel has no supportsImages column — reuse the PAYG AIModel row
   // with the same modelId as the capability source.
   const aiModels = await prisma.aIModel.findMany({

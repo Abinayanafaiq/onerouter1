@@ -1,3 +1,4 @@
+import { ensureSinglePlan, PLAN_EXISTS } from "@/app/lib/package-orders";
 import { NextResponse } from "next/server";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
@@ -64,19 +65,22 @@ export async function POST(
       return NextResponse.json({ success: false, error: "Paket tidak ditemukan" }, { status: 404 });
     }
 
-    const order = await prisma.order.create({
-      data: {
-        userId: user.id,
-        packageId: pkg.id,
-        amount: 0,
-        whatsapp: user.whatsapp,
-        paymentMethod: "ADMIN_GRANT",
-        status: "PENDING",
-        productTypeSnapshot: pkg.productType,
-        tokenQuotaSnapshot: pkg.tokenQuota,
-        durationHoursSnapshot: pkg.durationDays * 24,
-        adminNote: note ?? "Paket diberikan manual oleh admin",
-      },
+    const order = await prisma.$transaction(async tx => {
+      if (pkg.productType === "UNLIMITED") await ensureSinglePlan(tx, user.id);
+      return tx.order.create({
+        data: {
+          userId: user.id,
+          packageId: pkg.id,
+          amount: 0,
+          whatsapp: user.whatsapp,
+          paymentMethod: "ADMIN_GRANT",
+          status: "PENDING",
+          productTypeSnapshot: pkg.productType,
+          tokenQuotaSnapshot: pkg.tokenQuota,
+          durationHoursSnapshot: pkg.durationDays * 24,
+          adminNote: note ?? "Paket diberikan manual oleh admin",
+        },
+      });
     });
 
     const result = await approvePaidOrder(order.id, "grant admin");
@@ -121,6 +125,7 @@ export async function POST(
         : null,
     });
   } catch (e) {
+    if (e instanceof Error && e.message === PLAN_EXISTS) return NextResponse.json({ success: false, error: PLAN_EXISTS }, { status: 409 });
     console.error("[admin/grant-package] exception:", e);
     return NextResponse.json({ success: false, error: "Internal error" }, { status: 500 });
   }
