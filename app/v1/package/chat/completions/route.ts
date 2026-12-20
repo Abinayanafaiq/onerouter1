@@ -130,12 +130,12 @@ async function handlePost(request: Request, live: LiveRequestContext) {
     .json()
     .then((b: unknown) => (b as { stream?: unknown } | null)?.stream === true)
     .catch(() => false);
-  const work = handleChat(request, live);
+  const work = handleChat(request, live, wantsStream);
   if (wantsStream) return work;
   return withNonStreamKeepAlive(work, corsHeaders(), `[${ts()}] [v1/package/chat]`);
 }
 
-async function handleChat(request: Request, live: LiveRequestContext) {
+async function handleChat(request: Request, live: LiveRequestContext, wantsStream: boolean) {
   const startedAt = Date.now();
   const clientIp = getClientIp(request.headers);
   const userAgent = request.headers.get("user-agent");
@@ -166,9 +166,10 @@ async function handleChat(request: Request, live: LiveRequestContext) {
 
   // Plan punya batas sendiri lintas proses. Paket token memakai batas umum.
   // Dicek sebelum rate limit supaya penolakan di sini tidak memakan kuota RPM.
-  const slot = plan
-    ? await acquirePlanSlot(apiKey, live).catch(() => null)
-    : await acquireUserConcurrencySlot(apiKey.userId, live);
+  const planResult = plan
+    ? await acquirePlanSlot(apiKey, live, request.signal, wantsStream).catch(() => null)
+    : null;
+  const slot = plan ? planResult : await acquireUserConcurrencySlot(apiKey.userId, live);
   if (!slot) return apiError("Batas plan tidak tersedia.", 503, "configuration_error", "plan_unavailable");
   if (!slot.ok) {
     if (!plan) console.warn(`[${ts()}] [v1/package/chat] concurrency limited key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId}) active=${slot.active} limit=${slot.limit}`);
@@ -185,8 +186,10 @@ async function handleChat(request: Request, live: LiveRequestContext) {
     );
   }
 
-  const signal = "signal" in slot && slot.signal instanceof AbortSignal
-    ? AbortSignal.any([request.signal, slot.signal]) : request.signal;
+  const planSlot = planResult?.ok ? planResult : null;
+  const signal = planSlot?.signal ?? request.signal;
+  const timedOut = () => planSlot?.signal.reason?.name === "TimeoutError";
+  const timeoutError = () => apiError("Upstream tidak merespons tepat waktu.", 504, "api_error", "upstream_timeout");
   const limit = checkKeyAndUserRateLimit(apiKey.id, apiKey.rateLimit, apiKey.userId, apiKey.user.rateLimit);
   if (!limit.allowed) {
     console.warn(`[${ts()}] [v1/package/chat] rate limited key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId}) retryAfter=${limit.retryAfter}s`);
@@ -380,6 +383,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
         signal,
       });
     } catch (err) {
+      if (timedOut()) return timeoutError();
       const reason = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
       if (canFailover && !signal.aborted) {
         if (!plan) logFailover(`[v1/package/chat] ${target.label || "upstream"} tidak terjangkau (${reason}), failover ke upstream berikutnya key=${apiKey.id}`);
@@ -416,6 +420,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
 
   if (!upstream.ok) {
     const upstreamMessage = await upstream.text().catch(() => "");
+    if (timedOut()) return timeoutError();
     if (!plan) console.error(
       `[${ts()}] [v1/package/chat] upstream error: ${upstream.status} ${upstreamMessage.slice(0, 500).replace(/\s*\n\s*/g, " ")}` +
         ` | model=${requestedModel}->${body.model} stream=${isStream} key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId}) | ${failureContext}`,
@@ -434,6 +439,11 @@ async function handleChat(request: Request, live: LiveRequestContext) {
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
     const reader = upstream.body.getReader();
+    const cancelReader = () => { void reader.cancel().catch(() => {}); };
+    if (planSlot) {
+      if (signal.aborted) cancelReader();
+      else signal.addEventListener("abort", cancelReader, { once: true });
+    }
     let buffer = "";
     const planUsage = plan ? usageAccumulator() : null;
     let cancelled = false;
@@ -453,12 +463,21 @@ async function handleChat(request: Request, live: LiveRequestContext) {
         };
         function processLine(line: string) {
           const payload = line.startsWith("data:") ? line.slice(5).trim() : "";
-          if (payload === "[DONE]") return;
+          if (payload === "[DONE]") return !!planSlot;
           if (payload) {
             try {
-              const parsed = JSON.parse(payload) as { usage?: unknown };
-              if (planUsage) planUsage.add(parsed.usage);
-              else if (parsed.usage) {
+              const parsed = JSON.parse(payload) as {
+                usage?: unknown;
+                choices?: { delta?: Record<string, unknown>; text?: string; finish_reason?: string }[];
+              };
+              if (planUsage) {
+                const before = planUsage.total();
+                planUsage.add(parsed.usage);
+                const progress = parsed.choices?.some(choice => choice.text || choice.finish_reason ||
+                  Object.entries(choice.delta ?? {}).some(([field, value]) =>
+                    field !== "role" && (Array.isArray(value) ? value.length > 0 : !!value)));
+                if (progress || planUsage.total() > before) planSlot?.progress();
+              } else if (parsed.usage) {
                 const usage = normalizedUsage(parsed.usage);
                 inputTokens = usage.input;
                 outputTokens = usage.output;
@@ -470,22 +489,46 @@ async function handleChat(request: Request, live: LiveRequestContext) {
           }
           if (!cancelled) forward(sanitizeStreamErrorLine(line, plan ? null : "[v1/package/chat]", () => describeRequestShape(body)));
         }
+        let failed = false;
         try {
-          while (true) {
+          planSlot?.progress();
+          streamLoop: while (true) {
             const { done, value } = await reader.read();
             if (done) break;
             buffer += decoder.decode(value, { stream: true });
             const lines = buffer.split("\n");
             buffer = lines.pop() || "";
-            for (const line of lines) processLine(line);
+            for (const line of lines) {
+              // Sebagian upstream tetap membuka koneksi setelah [DONE].
+              if (processLine(line)) {
+                buffer = "";
+                cancelReader();
+                break streamLoop;
+              }
+            }
           }
           if (buffer) processLine(buffer);
+          if (planSlot) signal.throwIfAborted();
         } catch (err) {
+          if (planSlot) {
+            failed = true;
+            if (!cancelled && !request.signal.aborted) {
+              const error = timedOut()
+                ? { code: "upstream_timeout", message: "Upstream tidak merespons tepat waktu." }
+                : { code: "stream_interrupted", message: "Streaming terputus. Silakan coba lagi." };
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: { ...error, type: "api_error" } })}\n\n`));
+            }
+            return;
+          }
           const reason = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
           console.error(`[${ts()}] [v1/package/chat] error saat membaca stream upstream: ${reason}`);
           throw err;
         } finally {
-          if (dsmlFixer && !cancelled) {
+          if (planSlot) {
+            signal.removeEventListener("abort", cancelReader);
+            await planSlot.release();
+          }
+          if (dsmlFixer && !cancelled && !failed) {
             for (const out of dsmlFixer.flush()) controller.enqueue(encoder.encode(`${out}\n`));
             if (dsmlFixer.recovered > 0) {
               console.log(`[${ts()}] [v1/package/chat] ubah ${dsmlFixer.recovered} tool call DSML bocor jadi tool_calls (stream) key=${apiKey.id}`);
@@ -526,6 +569,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
       },
       async cancel() {
         cancelled = true;
+        if (planSlot) await planSlot.release();
         await reader.cancel().catch(() => {});
       },
     });
@@ -540,7 +584,15 @@ async function handleChat(request: Request, live: LiveRequestContext) {
     });
   }
 
-  const raw = await upstream.text();
+  let raw: string;
+  try {
+    raw = await upstream.text();
+  } catch (err) {
+    if (timedOut()) return timeoutError();
+    throw err;
+  } finally {
+    if (planSlot) await planSlot.release();
+  }
   let data: Record<string, unknown>;
   try {
     data = JSON.parse(raw) as Record<string, unknown>;

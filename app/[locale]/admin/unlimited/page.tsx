@@ -3,6 +3,8 @@ import { Link } from "@/i18n/navigation";
 import { requireAdmin } from "@/app/lib/admin-guard";
 import { prisma } from "@/app/lib/prisma";
 import { planLimits } from "@/app/lib/plan-settings";
+import { planActivities, planLiveKey } from "@/app/lib/plan-concurrency";
+import { ResetRequests } from "./reset-requests";
 import { formatPlanDate, UNLIMITED } from "@/app/lib/unlimited";
 import { ExtendPlan } from "./extend-plan";
 import { DeletePlan } from "./delete-plan";
@@ -53,7 +55,10 @@ export default async function AdminUnlimited({ searchParams }: { searchParams: P
       } },
     },
   });
-  const limits = await planLimits([...new Set(orders.map(o => o.packageId))]);
+  const [limits, activity] = await Promise.all([
+    planLimits([...new Set(orders.map(o => o.packageId))]),
+    planActivities(orders.filter(o => o.apiKey?.expiresAt && o.apiKey.expiresAt > now && !o.apiKey.deletedAt)),
+  ]);
 
   function href(target: number, gifts = granted) {
     const query = new URLSearchParams();
@@ -115,6 +120,7 @@ export default async function AdminUnlimited({ searchParams }: { searchParams: P
                   orderId: o.id, email: o.user.email, plan: name, expiresAt: expires.toISOString(), granted,
                 } : null;
                 const limit = limits.get(o.packageId);
+                const live = usable && !expired ? activity.get(planLiveKey(o.userId, o.packageId)) : null;
                 return (
                   <tr key={o.id} className="grid gap-3 p-4 hover:bg-white/[0.015] lg:table-row lg:[&>td]:px-4 lg:[&>td]:py-4">
                     <td className="min-w-0 lg:max-w-56">
@@ -123,7 +129,11 @@ export default async function AdminUnlimited({ searchParams }: { searchParams: P
                     </td>
                     <td className="min-w-0 lg:max-w-60">
                       <p className="font-medium [overflow-wrap:anywhere]">{name}</p>
-                      <p className="mt-1 text-xs text-neutral-400">{limit ? limit + " request bersamaan" : "Batas belum tersedia"}</p>
+                      <p className="mt-1 text-xs text-neutral-400">
+                        {!limit ? "Batas belum tersedia" : usable && !expired
+                          ? (live?.count ?? 0) + " / " + limit + " request aktif"
+                          : limit + " request bersamaan"}
+                      </p>
                       <Link href={"/admin/orders/" + o.id} className="mt-1 inline-block text-xs text-[#ffc59e] hover:underline">
                         {granted ? "Diberikan" : "Rp" + o.amount.toLocaleString("id-ID")} · {formatPlanDate(o.activatedAt ?? o.createdAt)}
                       </Link>
@@ -139,6 +149,8 @@ export default async function AdminUnlimited({ searchParams }: { searchParams: P
                       {actionProps ? (
                         <div className="flex flex-wrap items-center gap-1">
                           {usable && <ExtendPlan {...actionProps} />}
+                          {live && live.count > 0 && <ResetRequests key={live.snapshot} orderId={o.id}
+                            email={o.user.email} plan={name} count={live.count} snapshot={live.snapshot} />}
                           <DeletePlan {...actionProps} expired={expired} />
                         </div>
                       ) : <span className="text-xs text-neutral-500">—</span>}
