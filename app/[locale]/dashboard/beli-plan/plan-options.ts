@@ -1,0 +1,51 @@
+import type { Package } from "@prisma/client";
+
+type Plan = Pick<Package, "id" | "name" | "description" | "allowedModels" | "durationDays" | "price" | "toksPrice">;
+export type PlanOption = Pick<Plan, "id" | "price" | "toksPrice"> & {
+  name: string;
+  description: string;
+  limit: number | null;
+  available: number;
+  ready: boolean;
+};
+
+type PlanGroup = {
+  key: string;
+  models: string[];
+  days: number;
+  options: PlanOption[];
+};
+
+export function groupPlans(
+  plans: Plan[],
+  enabled: ReadonlySet<string>,
+  limits: ReadonlyMap<string, number>,
+  slots: ReadonlyMap<string, { available: number }>,
+) {
+  const groups = new Map<string, PlanGroup>();
+  for (const plan of plans) {
+    const models = plan.allowedModels;
+    const key = JSON.stringify([[...models].sort(), plan.durationDays]);
+    const group: PlanGroup = groups.get(key) ?? { key, models, days: plan.durationDays, options: [] };
+    const limit = limits.get(plan.id) ?? null;
+    group.options.push({
+      id: plan.id,
+      name: plan.name.trim(),
+      description: plan.description?.trim() ?? "",
+      price: plan.price,
+      toksPrice: plan.toksPrice,
+      limit,
+      available: slots.get(plan.id)?.available ?? 0,
+      ready: !!limit && models.length > 0 && models.every(id => enabled.has(id)),
+    });
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+export function selectedPlan(options: PlanOption[], id?: string) {
+  return options.find(option => option.id === id)
+    ?? options.find(option => option.ready && option.available > 0)
+    ?? options.find(option => option.ready)
+    ?? options[0];
+}
