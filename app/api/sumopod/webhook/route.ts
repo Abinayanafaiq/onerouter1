@@ -105,6 +105,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Amount mismatch" }, { status: 400 });
     }
 
+    // Dibayar, tapi order sudah batal/ditolak (webhook sangat terlambat). Slotnya
+    // mungkin sudah dipakai orang lain, jadi tandai agar admin menindaklanjuti.
+    if (order.status !== "PENDING") {
+      console.error(`[sumopod/webhook] PAID AFTER ${order.status}: order=${order.id} payment=${data.payment_id}`);
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { adminNote: `SUDAH DIBAYAR setelah order ${order.status} (Sumopod ${data.payment_id}). Beri plan manual atau refund.` },
+      });
+      return NextResponse.json({ ok: true, needsReview: true });
+    }
+
     // 4. Kredit secara atomik & idempoten.
     const paymentMethodLabel = `Sumopod/${data.payment_method || "qris"}`;
     const approved = await approvePaidOrder(order.id, paymentMethodLabel);

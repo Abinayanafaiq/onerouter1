@@ -5,6 +5,7 @@ import { prisma } from "@/app/lib/prisma";
 import { findPackage } from "@/app/lib/packages";
 import { validateRenewalKey } from "@/app/lib/package-renewal";
 import { createPayment, isSumopodConfigured } from "@/app/lib/sumopod";
+import { PLAN_PAYMENT_HOURS } from "@/app/lib/pending-expiry";
 import { checkOrderCreateLimit, orderCreateRateLimitResponse } from "@/app/lib/rate-limit";
 import { getSiteUrl } from "@/app/lib/site";
 import { INVALID_WHATSAPP_ERROR } from "@/app/lib/whatsapp";
@@ -105,6 +106,8 @@ export async function POST(request: Request) {
     const createResult = await createPayment({
       orderId: order.id,
       amount: pkg.price,
+      // Order plan menahan slot sewa, jadi waktu bayarnya lebih pendek.
+      ...(pkg.productType === "UNLIMITED" && { expiresInHours: PLAN_PAYMENT_HOURS }),
       successReturnUrl: `${getSiteUrl()}/dashboard${pkg.productType === "UNLIMITED" ? "/beli-plan" : ""}`,
       cancelReturnUrl: `${getSiteUrl()}${pkg.productType === "UNLIMITED" ? "/dashboard/beli-plan" : "/pricing"}`,
     });

@@ -1,4 +1,5 @@
 import { cancelPending } from "@/app/lib/package-orders";
+import { paymentCutoff } from "@/app/lib/pending-expiry";
 import { NextResponse } from "next/server";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
@@ -20,9 +21,8 @@ export async function GET() {
     }
     const userId = (session.user as { id: string }).id;
 
-    const now = new Date();
     const r = await cancelPending({
-      userId, paymentMethod: "SUMOPOD", sumopodExpiredAt: { lt: now },
+      userId, paymentMethod: "SUMOPOD", sumopodExpiredAt: { lt: paymentCutoff() },
     }, "Payment link Sumopod expired");
 
     return NextResponse.json({

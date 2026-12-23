@@ -11,6 +11,10 @@ export async function register() {
     await ensureAdminUser();
     console.log("[instrumentation] Admin user ensured.");
     // Hanya di production: dev lokal bisa saja menunjuk ke DB production.
+    if (process.env.NODE_ENV === "production") {
+      const { schedulePlanOrderCleanup } = await import("@/app/lib/plan-order-cleanup");
+      schedulePlanOrderCleanup();
+    }
     if (process.env.NODE_ENV === "production" && process.env.LOG_RETENTION !== "off") {
       const { scheduleLogRetention } = await import("@/app/lib/log-retention");
       scheduleLogRetention();

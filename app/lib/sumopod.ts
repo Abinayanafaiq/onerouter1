@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { prisma } from "@/app/lib/prisma";
+import { DEFAULT_PAYMENT_HOURS } from "@/app/lib/pending-expiry";
 
 const SUMOPOD_BASE_URL = "https://api-pay.sumopod.com";
 
@@ -86,6 +87,7 @@ export async function createPayment(params: {
   amount: number;
   successReturnUrl?: string;
   cancelReturnUrl?: string;
+  expiresInHours?: number;
 }): Promise<SumopodCreateResult> {
   const { apiKey } = await getSumopodSettings();
   if (!apiKey) {
@@ -102,7 +104,7 @@ export async function createPayment(params: {
         order_id: params.orderId,
         amount: params.amount,
         currency: "IDR",
-        expires_in_hours: 24,
+        expires_in_hours: params.expiresInHours ?? DEFAULT_PAYMENT_HOURS,
         payment_method_type_code: "QRIS",
         ...(params.successReturnUrl ? { success_return_url: params.successReturnUrl } : {}),
         ...(params.cancelReturnUrl ? { cancel_return_url: params.cancelReturnUrl } : {}),
