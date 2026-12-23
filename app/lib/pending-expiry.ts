@@ -9,6 +9,14 @@ export const DEFAULT_PAYMENT_HOURS = 24;
 // Jeda untuk webhook pembayaran yang masuk tepat di akhir masa berlaku.
 export const PAYMENT_GRACE_MS = 5 * 60_000;
 
+/**
+ * Order yang boleh dibatalkan admin. TOKS dikecualikan: saldonya sudah
+ * terpotong saat checkout, dan pembatalan biasa tidak mengembalikannya.
+ */
+export function canAdminCancel(order: { status: string; paymentMethod: string }) {
+  return order.status === "PENDING" && order.paymentMethod !== "TOKS";
+}
+
 /** Link yang berakhir sebelum waktu ini aman dianggap tidak dibayar. */
 export function paymentCutoff(now = Date.now()) {
   return new Date(now - PAYMENT_GRACE_MS);

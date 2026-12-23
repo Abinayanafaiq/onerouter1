@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { approvePaidOrder } from "@/app/lib/order-approval";
+import { canAdminCancel } from "@/app/lib/pending-expiry";
+import { writeAuditLog } from "@/app/lib/audit-log";
 
 export async function POST(request: Request) {
   try {
@@ -18,7 +20,7 @@ export async function POST(request: Request) {
       orderId: string;
       packageId: string;
       userId: string;
-      action: "approve" | "reject";
+      action: "approve" | "reject" | "cancel";
       note: string;
       masterApiKey?: string;
     };
@@ -32,6 +34,26 @@ export async function POST(request: Request) {
 
     if (order.status !== "PENDING") {
       return NextResponse.json({ success: false, error: "Order sudah diproses" }, { status: 400 });
+    }
+
+    if (action === "cancel") {
+      if (!canAdminCancel(order)) {
+        return NextResponse.json(
+          { success: false, error: "Order TOKS tidak bisa dibatalkan di sini karena saldo pembeli sudah terpotong." },
+          { status: 400 },
+        );
+      }
+      const { count } = await cancelPending({ id: orderId }, note || "Dibatalkan admin");
+      // Pembayaran bisa masuk tepat sebelum admin menekan tombol.
+      if (!count) {
+        return NextResponse.json({ success: false, error: "Order sudah diproses" }, { status: 409 });
+      }
+      await writeAuditLog({
+        actorUserId: (session.user as { id?: string }).id ?? null,
+        action: "order.cancel",
+        target: orderId,
+      });
+      return NextResponse.json({ success: true });
     }
 
     if (action === "reject") {

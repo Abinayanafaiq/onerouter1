@@ -4,6 +4,8 @@ import { Link } from "@/i18n/navigation";
 import { archivedUsageTotals } from "@/app/lib/log-archive";
 import { getLiveMetrics } from "@/app/lib/live-metrics";
 import LiveMetricsPanel from "./live-metrics-panel";
+import { canAdminCancel } from "@/app/lib/pending-expiry";
+import { CancelOrder } from "./orders/cancel-order";
 
 export default async function AdminPage() {
   await requireAdmin();
@@ -78,7 +80,7 @@ export default async function AdminPage() {
             Belum ada order
           </div>
         ) : (
-          <div className="border border-neutral-800 rounded-lg overflow-hidden bg-neutral-900">
+          <div className="border border-neutral-800 rounded-lg overflow-x-auto bg-neutral-900">
             <table className="w-full text-sm">
               <thead className="bg-neutral-900 border-b border-neutral-800">
                 <tr>
@@ -87,6 +89,7 @@ export default async function AdminPage() {
                   <th className="text-left px-3 py-2.5 font-medium text-neutral-500 text-xs">Jumlah</th>
                   <th className="text-left px-3 py-2.5 font-medium text-neutral-500 text-xs">Status</th>
                   <th className="text-left px-3 py-2.5 font-medium text-neutral-500 text-xs">Tanggal</th>
+                  <th className="px-3 py-2.5"><span className="sr-only">Aksi</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-800">
@@ -106,6 +109,12 @@ export default async function AdminPage() {
                     </td>
                     <td className="px-3 py-2.5 text-neutral-500 text-xs">
                       {o.createdAt.toLocaleDateString("id-ID")}
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      {canAdminCancel(o) && (
+                        <CancelOrder orderId={o.id} email={o.user.email} packageName={o.package.name}
+                          amount={o.amount} hasProof={!!o.paymentProof} />
+                      )}
                     </td>
                   </tr>
                 ))}

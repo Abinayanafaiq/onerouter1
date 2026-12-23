@@ -1,6 +1,8 @@
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
 import { Link } from "@/i18n/navigation";
+import { canAdminCancel } from "@/app/lib/pending-expiry";
+import { CancelOrder } from "./cancel-order";
 
 export default async function AdminOrdersPage() {
   await requireAdmin();
@@ -14,10 +16,10 @@ export default async function AdminOrdersPage() {
       <h1 className="text-xl font-bold text-neutral-100">Orders</h1>
       <div className="border border-neutral-800 rounded-lg divide-y divide-neutral-800 bg-neutral-900">
         {orders.map((o) => (
+          <div key={o.id} className="flex items-center hover:bg-neutral-800/50 transition">
           <Link
-            key={o.id}
             href={`/admin/orders/${o.id}`}
-            className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-neutral-800/50 transition"
+            className="p-3 flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center justify-between gap-2"
           >
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
@@ -33,6 +35,13 @@ export default async function AdminOrdersPage() {
             </div>
             <span className="text-xs text-neutral-500 shrink-0">Detail →</span>
           </Link>
+          {canAdminCancel(o) && (
+            <div className="shrink-0 pr-3">
+              <CancelOrder orderId={o.id} email={o.user.email} packageName={o.package.name}
+                amount={o.amount} hasProof={!!o.paymentProof} />
+            </div>
+          )}
+          </div>
         ))}
       </div>
     </div>
