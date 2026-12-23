@@ -11,6 +11,8 @@ import { toModelCardData } from "@/app/lib/model-card-data";
 import { RevealKey } from "./reveal-key";
 import { getAllPackages } from "@/app/lib/packages";
 import { num } from "@/app/lib/log-archive";
+import { getUnlimitedOffersFor } from "@/app/lib/unlimited-offers";
+import { UnlimitedSlots } from "./unlimited-slots";
 
 export const dynamic = "force-dynamic";
 
@@ -196,7 +198,7 @@ export default async function DashboardPage() {
     liveRequests + archivedByStatus.reduce((sum, g) => sum + num(g._sum.requests), 0);
 
   // Batch 2: statistik sekunder + konten pendukung.
-  const [avgLatencyAgg, sevenDayLogs, apiKeys, availableModels, promoPackages] =
+  const [avgLatencyAgg, sevenDayLogs, apiKeys, availableModels, promoPackages, unlimitedOffers] =
     await Promise.all([
       safe(
         "latency",
@@ -226,6 +228,7 @@ export default async function DashboardPage() {
       ),
       safe("models", getAvailableModels(), []),
       safe("packages", getAllPackages(), []),
+      getUnlimitedOffersFor(userId),
     ]);
 
   const balanceToks = idrToToks(balance);
@@ -304,6 +307,8 @@ export default async function DashboardPage() {
           </div>
         </div>
       </section>
+
+      <UnlimitedSlots offers={unlimitedOffers} />
 
       {availablePromos.length > 0 && (
         <section className="rounded-2xl border border-rose-400/20 bg-rose-400/[0.05] p-5 sm:p-6">

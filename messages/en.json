@@ -414,6 +414,12 @@
     "or": "or",
     "usageNote": "Totals reflect provider reports. Input, output and cache breakdowns are not stored."
   },
+  "UnlimitedSlots": {
+    "title": "{count, plural, one {# Unlimited slot} other {# Unlimited slots}} available",
+    "body": "Pay once and use unlimited tokens until your plan ends.",
+    "concurrent": "{count, plural, one {# concurrent request} other {# concurrent requests}}",
+    "all": "View Unlimited plans"
+  },
   "Dashboard": {
     "overview": "Overview",
     "announcements": "Announcements",
@@ -424,6 +430,7 @@
     "buyPackage": "Buy Package",
     "promoPackages": "Promo Packages",
     "buyPlan": "Buy Plan",
+    "slots": "{count, plural, one {# slot} other {# slots}}",
     "soonBadge": "Soon",
     "packages": "My Packages",
     "billing": "Billing",

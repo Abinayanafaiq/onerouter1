@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groupPlans, selectedPlan } from "../app/[locale]/dashboard/beli-plan/plan-options.ts";
+import { availableOffers, groupPlans, selectedPlan } from "../app/[locale]/dashboard/beli-plan/plan-options.ts";
 
 const model = "deepseek-v4.1-flash-1214:unli";
 const plans = [1, 2].map(n => ({
@@ -45,4 +45,14 @@ test("model nonaktif atau batas kosong tidak dapat dibeli walau stok ada", () =>
   const [empty] = groupPlans(plans, enabled, limits, new Map());
   assert.equal(selectedPlan(empty.options).available, 0);
   assert.deepEqual(groupPlans([], enabled, limits, stock), []);
+});
+
+test("promo slot hanya memuat plan yang siap dan masih ada stok, dari yang termurah", () => {
+  const long = { ...plans[0], id: "long", durationDays: 7, price: 20000 };
+  const all = new Map([...stock, ["long", { available: 1 }]]);
+  const caps = new Map([...limits, ["long", 1]]);
+  const offers = availableOffers(groupPlans([...plans, long], enabled, caps, all));
+  assert.deepEqual(offers.map(o => [o.id, o.days, o.available]), [["long", 7, 1], ["plan2", 1, 3]]);
+  assert.deepEqual(availableOffers(groupPlans(plans, new Set(), limits, stock)), []);
+  assert.deepEqual(availableOffers(groupPlans(plans, enabled, limits, new Map())), []);
 });

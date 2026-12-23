@@ -214,7 +214,7 @@ function NavList({
             <span className="truncate">{item.label}</span>
             {!!item.unread && <UnreadBadge count={item.unread} className="ml-auto" />}
             {item.badge && (
-              <span className="ml-auto rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+              <span className="ml-auto shrink-0 rounded-full bg-[#ffab74]/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#ffc198]">
                 {item.badge}
               </span>
             )}
@@ -232,6 +232,7 @@ export function DashboardShell({
   initialToks,
   telegramGroupUrl,
   recentAnnouncementTimes,
+  unlimitedSlots,
   signOutAction,
 }: {
   children: React.ReactNode;
@@ -240,6 +241,8 @@ export function DashboardShell({
   initialToks: number;
   telegramGroupUrl: string | null;
   recentAnnouncementTimes: string[];
+  /** Jumlah slot Unlimited yang bisa dibeli akun ini. 0 = tanpa badge. */
+  unlimitedSlots: number;
   signOutAction: () => Promise<void>;
 }) {
   const t = useTranslations("Dashboard");
@@ -280,6 +283,7 @@ export function DashboardShell({
           userEmail={userEmail}
           telegramGroupUrl={telegramGroupUrl}
           signOutAction={signOutAction}
+          unlimitedSlots={unlimitedSlots}
           navMain={navMain}
           navSecondary={navSecondary}
           systemsOk={t("systemsOk")}
@@ -303,6 +307,7 @@ export function DashboardShell({
               telegramGroupUrl={telegramGroupUrl}
               signOutAction={signOutAction}
               onNavigate={() => setMobileOpen(false)}
+              unlimitedSlots={unlimitedSlots}
               navMain={navMain}
               navSecondary={navSecondary}
               systemsOk={t("systemsOk")}
@@ -451,6 +456,7 @@ function SidebarContent({
   telegramGroupUrl,
   signOutAction,
   onNavigate,
+  unlimitedSlots,
   navMain,
   navSecondary,
   systemsOk,
@@ -463,6 +469,7 @@ function SidebarContent({
   telegramGroupUrl: string | null;
   signOutAction: () => Promise<void>;
   onNavigate?: () => void;
+  unlimitedSlots: number;
   navMain: NavItem[];
   navSecondary: NavItem[];
   systemsOk: string;
@@ -474,6 +481,7 @@ function SidebarContent({
     label: t(item.key),
     href: item.href,
     icon: item.icon,
+    badge: item.key === "buyPlan" && unlimitedSlots > 0 ? t("slots", { count: unlimitedSlots }) : undefined,
   }));
   return (
     <>

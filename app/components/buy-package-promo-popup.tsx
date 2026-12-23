@@ -17,7 +17,7 @@ import { Link, usePathname } from "@/i18n/navigation";
  * - Muncul sekali per SNOOZE_MS (24 jam) per browser, dengan delay kecil
  *   setelah halaman termuat agar tidak menumpuk popup lain.
  * - Tidak tampil di halaman yang sudah berkaitan dengan pembelian paket
- *   (/dashboard/beli-paket, /checkout) — user sudah dalam alur beli.
+ *   (/dashboard/beli-paket, /dashboard/beli-plan, /checkout) — user sudah dalam alur beli.
  *
  * Key localStorage di-bump (suffix "7d") saat isi promo berubah besar supaya
  * user yang sudah pernah menutup versi lama tetap melihat pengumuman baru.
@@ -25,7 +25,7 @@ import { Link, usePathname } from "@/i18n/navigation";
 const DISMISS_KEY = "9i_package_promo_7d_dismissed_until";
 const SNOOZE_MS = 24 * 60 * 60 * 1000; // 24 jam
 const SHOW_DELAY_MS = 3000;
-const EXCLUDED_PREFIXES = ["/dashboard/beli-paket", "/checkout"];
+const EXCLUDED_PREFIXES = ["/dashboard/beli-paket", "/dashboard/beli-plan", "/checkout"];
 
 export type PromoPackage = {
   id: string;

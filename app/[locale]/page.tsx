@@ -11,6 +11,8 @@ import { CodeTabs } from "@/app/components/landing/code-tabs";
 import { PackagePricing, type LandingPackage } from "@/app/components/landing/package-pricing";
 import { MobilePackageCta } from "@/app/components/landing/mobile-package-cta";
 import { getAllPackages } from "@/app/lib/packages";
+import { getUnlimitedOffersFor } from "@/app/lib/unlimited-offers";
+import { UnlimitedOffers, UnlimitedStrip } from "@/app/components/landing/unlimited-offers";
 import { HeroScene } from "@/app/components/landing/hero-scene";
 import { FeatureTabs } from "@/app/components/landing/feature-tabs";
 import { BrandLogo, BrandMark } from "@/app/components/landing/brand-logo";
@@ -106,6 +108,7 @@ export default async function Home({
     getAllPackages(),
   ]);
   const isAuthed = !!session?.user;
+  const unlimitedOffers = await getUnlimitedOffersFor((session?.user as { id?: string } | undefined)?.id);
   const models: ModelCardData[] = enabledModels.map(toModelCardData);
   const modelCount = models.length;
   const isEn = locale === "en";
@@ -210,6 +213,8 @@ export default async function Home({
       <LandingHeader isAuthed={isAuthed} />
 
       <main className="lp-frame pt-16">
+        <UnlimitedStrip offers={unlimitedOffers} isEn={isEn} />
+
         {/* ============================================================
             HERO
             ============================================================ */}
@@ -317,6 +322,9 @@ export default async function Home({
             {t("subheadline")}
           </p>
         </section>
+
+        {/* Slot Unlimited: hanya muncul saat ada yang bisa dibeli */}
+        <UnlimitedOffers offers={unlimitedOffers} isEn={isEn} />
 
         {/* ============================================================
             HARGA PAKET TOKEN (fokus utama)

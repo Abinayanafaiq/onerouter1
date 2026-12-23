@@ -49,3 +49,11 @@ export function selectedPlan(options: PlanOption[], id?: string) {
     ?? options.find(option => option.ready)
     ?? options[0];
 }
+
+/** Plan yang benar-benar bisa dibeli sekarang, dari yang termurah. */
+export function availableOffers(groups: PlanGroup[]) {
+  return groups
+    .flatMap(({ models, days, options }) => options.map(option => ({ ...option, models, days })))
+    .filter(offer => offer.ready && offer.available > 0 && offer.price > 0)
+    .sort((a, b) => a.price - b.price);
+}

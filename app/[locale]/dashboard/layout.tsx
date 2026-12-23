@@ -7,6 +7,7 @@ import { idrToToks } from "@/app/lib/constants";
 import { getTelegramGroupUrl } from "@/app/lib/telegram";
 import { getAllPackages } from "@/app/lib/packages";
 import { getRecentAnnouncementTimes } from "@/app/lib/announcements";
+import { getUnlimitedOffersFor, totalSlots } from "@/app/lib/unlimited-offers";
 import { DashboardShell } from "@/app/components/dashboard-shell";
 import { SumopodPendingVerifier } from "@/app/components/pending-verifier";
 import { CompatNoticePopup } from "@/app/components/compat-notice-popup";
@@ -35,7 +36,7 @@ export default async function DashboardLayout({
   // when CreditBadge fires /api/wallet/summary at the same time. Wallet rows
   // are created lazily by getOrCreateWallet only on the first write (top-up /
   // usage), so reading 0 here is fine and avoids the pool timeout.
-  const [balance, telegramGroupUrl, tokenPackages, recentAnnouncementTimes] = await Promise.all([
+  const [balance, telegramGroupUrl, tokenPackages, recentAnnouncementTimes, unlimitedOffers] = await Promise.all([
     userId ? getWalletBalance(userId) : Promise.resolve(0),
     getTelegramGroupUrl(),
     // Single short-lived findMany (read-only) for the promo popup — safe for
@@ -43,6 +44,8 @@ export default async function DashboardLayout({
     getAllPackages(),
     // Satu findMany ringan (createdAt saja) untuk badge "belum dibaca" pengumuman.
     getRecentAnnouncementTimes(),
+    // Slot Unlimited yang bisa dibeli akun ini, untuk badge di menu.
+    getUnlimitedOffersFor(userId),
   ]);
   const balanceToks = idrToToks(balance);
 
@@ -73,6 +76,7 @@ export default async function DashboardLayout({
       initialToks={balanceToks}
       telegramGroupUrl={telegramGroupUrl || null}
       recentAnnouncementTimes={recentAnnouncementTimes}
+      unlimitedSlots={totalSlots(unlimitedOffers)}
       signOutAction={async () => {
         "use server";
         await signOut({ redirectTo: "/" });

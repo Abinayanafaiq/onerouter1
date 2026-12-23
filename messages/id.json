@@ -414,6 +414,12 @@
     "or": "atau",
     "usageNote": "Total mengikuti laporan penyedia. Rincian input, output, dan cache tidak disimpan."
   },
+  "UnlimitedSlots": {
+    "title": "{count} slot Unlimited tersedia",
+    "body": "Bayar sekali, pakai token sepuasnya sampai masa aktif habis.",
+    "concurrent": "{count} request bersamaan",
+    "all": "Lihat Plan Unlimited"
+  },
   "Dashboard": {
     "overview": "Overview",
     "announcements": "Pengumuman",
@@ -424,6 +430,7 @@
     "buyPackage": "Beli Paket",
     "promoPackages": "Paket Promo",
     "buyPlan": "Beli Plan",
+    "slots": "{count} slot",
     "soonBadge": "Soon",
     "packages": "Paket Saya",
     "billing": "Billing",
