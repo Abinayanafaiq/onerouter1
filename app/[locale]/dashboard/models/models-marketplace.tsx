@@ -1,20 +1,42 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { PackageBrandIcon, brandGroupOf } from "@/app/components/package-brand-icon";
 import { idrToToks, idrToUsd } from "@/app/lib/constants";
 import { API_BASE_URL } from "@/app/lib/site";
 import type { ModelCardData } from "@/app/lib/model-card-data";
+import { modelDisplayName } from "@/app/lib/model-display-name";
+import { floorTokens, tokensFor, type EstimateMode } from "@/app/lib/token-estimate";
 import { CopyButton, Icon, currencies, rates } from "@/app/components/model-controls";
+import { TokenEstimator, sliderMax } from "./token-estimator";
 
 const filters = ["all", "supportsImages", "supportsStreaming"] as const;
 const sorts = ["sortFeatured", "sortPriceAsc", "sortPriceDesc", "sortName"] as const;
 
-export function ModelsMarketplace({ models, providers }: {
+// Saldo di bawah ini terlalu kecil untuk jadi contoh, jadi slider mulai dari contoh.
+const MIN_BALANCE = 5_000;
+const EXAMPLE_AMOUNT = 50_000;
+
+const brandColors: Record<string, string> = {
+  deepseek: "#2f4df0", qwen: "#6b2fe0", kimi: "#4a4d43", glm: "#0f6e66",
+  claude: "#a8452b", gemini: "#1a5fd0", minimax: "#bd2355",
+};
+const barColor = (brand: string | null, modelId: string) =>
+  /:fast$/i.test(modelId) ? "#c23a10" : (brand && brandColors[brand]) || "#4a4d43";
+
+/** Kolom harga yang disorot untuk tiap cara menghitung. */
+const modeField = {
+  mix: null, cache: "cachedInputPricePerMillion", input: "inputPricePerMillion", output: "outputPricePerMillion",
+} as const;
+const priceOrder = [rates[1], rates[0], rates[2]];
+
+export function ModelsMarketplace({ models, providers, balance }: {
   models: ModelCardData[];
   providers: string[];
+  /** Saldo wallet dalam rupiah. */
+  balance: number;
 }) {
   const t = useTranslations("DashModels");
   const locale = useLocale();
@@ -24,14 +46,17 @@ export function ModelsMarketplace({ models, providers }: {
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
   const [currency, setCurrency] = useState<(typeof currencies)[number]>("IDR");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [mode, setMode] = useState<EstimateMode>("mix");
+  const ownBalance = balance >= MIN_BALANCE ? Math.floor(balance) : null;
+  const [amount, setAmount] = useState(ownBalance ?? EXAMPLE_AMOUNT);
 
   const term = query.trim().toLowerCase();
   const filtered = models.filter((model) =>
     (!provider || model.provider === provider) &&
     (filter === "all" || model[filter]) &&
-    [model.name, model.modelId, model.provider].some((s) => s.toLowerCase().includes(term))
+    [model.name, modelDisplayName(model), model.modelId, model.provider].some((s) => s.toLowerCase().includes(term))
   );
-  if (sort === "sortName") filtered.sort((a, b) => a.name.localeCompare(b.name, locale));
+  if (sort === "sortName") filtered.sort((a, b) => modelDisplayName(a).localeCompare(modelDisplayName(b), locale));
   if (sort === "sortPriceAsc") filtered.sort((a, b) => a.inputPricePerMillion - b.inputPricePerMillion);
   if (sort === "sortPriceDesc") filtered.sort((a, b) => b.inputPricePerMillion - a.inputPricePerMillion);
 
@@ -44,6 +69,21 @@ export function ModelsMarketplace({ models, providers }: {
     if (currency === "USD") return "$" + number.format(Number(idrToUsd(rp).toPrecision(4)));
     return "Rp" + number.format(rp);
   }
+
+  // Judul dan batang memakai model yang sedang tampil. Batang penuh berarti
+  // token terbanyak yang bisa didapat saat slider di ujung kanan.
+  const compact = new Intl.NumberFormat(locale, { notation: "compact", compactDisplay: "long", maximumFractionDigits: 1 });
+  const paid = (filtered.length ? filtered : models)
+    .map((model) => tokensFor(1, model, mode)).filter(Number.isFinite);
+  const bestPerRupiah = paid.length ? Math.max(...paid) : 0;
+  const bestAtMax = bestPerRupiah * sliderMax(ownBalance ?? 0);
+  function tokenLabel(tokens: number) {
+    const parts = compact.formatToParts(floorTokens(tokens));
+    const unit = parts.filter((p) => p.type === "compact").map((p) => p.value).join("").trim();
+    const value = parts.filter((p) => p.type !== "compact").map((p) => p.value).join("").trim();
+    return { value, unit };
+  }
+  const best = tokenLabel(bestPerRupiah * amount);
 
   return (
     <div className="@container mx-auto max-w-7xl [&_button]:cursor-pointer [&_select]:cursor-pointer [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-accent">
@@ -65,6 +105,11 @@ export function ModelsMarketplace({ models, providers }: {
           </Link>
         </div>
       </header>
+
+      {bestPerRupiah > 0 && (
+        <TokenEstimator amount={amount} onAmount={setAmount} mode={mode} onMode={setMode}
+          tokens={[best.value, best.unit].filter(Boolean).join(" ")} balance={ownBalance} />
+      )}
 
       <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
         <div className="flex w-full min-w-0 flex-wrap gap-2 @min-[52rem]:w-auto @min-[52rem]:flex-1">
@@ -131,96 +176,88 @@ export function ModelsMarketplace({ models, providers }: {
           )}
         </div>
       ) : (
-        <table className="block w-full text-left text-sm @min-[49rem]:table" aria-label={t("title")}>
-          <thead className="hidden bg-white/[0.025] text-xs text-muted-foreground @min-[49rem]:table-header-group [&_th]:px-2 [&_th]:py-3.5 [&_th]:font-medium">
-            <tr>
-              <th scope="col" className="pl-3!">{t("title")}</th>
-              <th scope="col" className="hidden @min-[58rem]:table-cell">{t("features")}</th>
-              <th scope="col">{t("cardContext")}</th>
-              {rates.map(([label]) => <th key={label} scope="col" className="text-right">{t(label)}</th>)}
-              <th scope="col"><span className="sr-only">{t("actions")}</span></th>
-            </tr>
-          </thead>
-          <tbody className="block @min-[49rem]:table-row-group">
-            {filtered.map((m) => {
-              const brand = brandGroupOf(m.provider + " " + m.name + " " + m.modelId);
-              const open = expanded === m.id;
-              const capabilities = [
-                { enabled: m.supportsText, name: "text", label: t("text") },
-                { enabled: m.supportsImages, name: "image", label: t("supportsImages") },
-                { enabled: m.supportsStreaming, name: "stream", label: t("supportsStreaming") },
-              ] as const;
-              const features = capabilities.filter((cap) => cap.enabled);
-              const toggle = () => setExpanded(open ? null : m.id);
-              return (
-                <Fragment key={m.id}>
-                  <tr className="grid grid-cols-3 gap-y-4 border-b py-5 hover:bg-white/[0.02] @min-[49rem]:table-row @min-[49rem]:[&>td]:px-2 @min-[49rem]:[&>td]:py-5">
-                    <th scope="row" className="col-span-3 min-w-0 font-normal @min-[49rem]:max-w-72 @min-[49rem]:py-5 @min-[49rem]:pl-3 @min-[49rem]:pr-2">
-                      <div className="flex items-center gap-3">
-                        <div className="grid size-10 shrink-0 place-items-center rounded-xl border bg-white/[0.035]" aria-hidden>
-                          {brand ? <PackageBrandIcon group={brand} className="size-6" /> : m.provider.charAt(0)}
-                        </div>
-                        <div className="min-w-0">
-                          <button type="button" aria-expanded={open} onClick={toggle}
-                            className="block rounded text-left text-[15px] font-semibold tracking-tight [overflow-wrap:anywhere] hover:text-accent">
-                            {m.name}
-                          </button>
-                          <div className="-mb-1 flex items-center">
-                            <code className="break-all text-xs text-muted-foreground">{m.modelId}</code>
-                            <CopyButton value={m.modelId} label={t("cardCopyId") + " " + m.modelId} />
-                          </div>
-                        </div>
-                      </div>
-                    </th>
-                    <td className="col-span-2 @min-[49rem]:hidden @min-[58rem]:table-cell">
-                      <div className="flex items-center gap-3 text-muted-foreground">
-                        {features.map((cap) => (
-                          <span key={cap.name} title={cap.label} className="inline-flex items-center gap-1 text-xs">
-                            <Icon name={cap.name} /><span className="sr-only">{cap.label}</span>
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="text-right text-xs tabular-nums text-foreground/80 @min-[49rem]:text-left @min-[49rem]:text-sm">
-                      <span className="text-muted-foreground @min-[49rem]:hidden">{t("cardContext")} </span>
-                      {m.contextWindow || "—"}
-                    </td>
-                    {rates.map(([label, field]) => (
-                      <td key={field} className="min-w-0 tabular-nums [overflow-wrap:anywhere] @min-[49rem]:text-right">
-                        <span className="mb-1 block text-xs text-muted-foreground @min-[49rem]:hidden">{t(label)}</span>
-                        <span className="font-medium">{price(m[field])}</span>
-                      </td>
-                    ))}
-                    <td className="col-span-3">
-                      <div className="flex items-center justify-end gap-2">
-                        <Link href={{ pathname: "/dashboard/chat", query: { model: m.modelId } }}
-                          className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border bg-white/[0.035] px-3 py-2 text-xs font-medium hover:bg-accent/10 hover:text-accent @min-[49rem]:flex-none">
-                          <Icon name="chat" className="size-3.5" />{t("tryChat")}
-                        </Link>
-                        <button type="button" onClick={toggle} aria-expanded={open} aria-label={t("details") + " " + m.name}
-                          className="grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-white/5 hover:text-foreground">
-                          <Icon name="down" className={open ? "size-4 rotate-180" : "size-4"} />
+        <ul className="mt-4 grid gap-2.5 tabular-nums" aria-label={t("title")}>
+          {filtered.map((m) => {
+            const brand = brandGroupOf(m.provider + " " + m.name + " " + m.modelId);
+            const name = modelDisplayName(m);
+            const open = expanded === m.id;
+            const tokens = tokensFor(amount, m, mode);
+            const label = Number.isFinite(tokens) ? tokenLabel(tokens) : null;
+            const width = label ? Math.min(100, Math.max(1.2, (tokens / bestAtMax) * 100)) : 100;
+            const features = ([
+              { enabled: m.supportsText, name: "text", label: t("text") },
+              { enabled: m.supportsImages, name: "image", label: t("supportsImages") },
+              { enabled: m.supportsStreaming, name: "stream", label: t("supportsStreaming") },
+            ] as const).filter((cap) => cap.enabled);
+            const toggle = () => setExpanded(open ? null : m.id);
+            return (
+              <li key={m.id} className="@container min-w-0 rounded-[20px] border bg-card-2">
+                <div className="relative isolate">
+                  <div aria-hidden className="absolute inset-0 -z-10 overflow-hidden rounded-t-[19px]">
+                    <div className="h-full motion-safe:transition-[width] motion-safe:duration-500 motion-safe:ease-out"
+                      style={{ width: `${width}%`, background: barColor(brand, m.modelId) }} />
+                  </div>
+                  <div className="flex min-h-20 flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3">
+                    <div className="grid size-12 shrink-0 place-items-center rounded-[13px] bg-[#0c0d0b]" aria-hidden>
+                      {brand === "deepseek"
+                        ? <img src="/logos/deepseek-harness.svg" alt="" width="28" height="28" className="size-7" />
+                        : brand ? <PackageBrandIcon group={brand} className="size-7" /> : m.provider.charAt(0)}
+                    </div>
+                    <div className="min-w-0 grow basis-[calc(100%-4rem)] @min-[40rem]:basis-[200px]">
+                      <h3>
+                        <button type="button" aria-expanded={open} onClick={toggle}
+                          className="block rounded text-left text-[17px] leading-tight font-semibold tracking-[-0.03em] [overflow-wrap:anywhere] hover:underline @min-[40rem]:text-[19px]">
+                          {name}
                         </button>
+                      </h3>
+                      <div className="-mb-1.5 flex items-center text-foreground/85 [--muted-foreground:currentColor]">
+                        <code className="text-xs break-all">{m.modelId}</code>
+                        <CopyButton value={m.modelId} label={t("cardCopyId") + " " + m.modelId} />
                       </div>
-                    </td>
-                  </tr>
-                  {open && (
-                    <tr className="block border-b bg-white/[0.025] @min-[49rem]:table-row">
-                      <td colSpan={7} className="block p-4 @min-[49rem]:table-cell @min-[49rem]:pl-16">
-                        {m.description && <p className="mb-3 max-w-prose leading-relaxed [overflow-wrap:anywhere]">{m.description}</p>}
-                        <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-                          <span>{m.provider}</span>
-                          {features.map((cap) => <span key={cap.name} className="flex items-center gap-1.5"><Icon name={cap.name} />{cap.label}</span>)}
-                          <Link className="text-accent hover:underline" href={"/models/" + encodeURIComponent(m.modelId)}>{t("details")}</Link>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
+                    </div>
+                    <p className="shrink-0 text-[26px] leading-none font-semibold tracking-[-0.055em] @min-[40rem]:text-[30px]">
+                      {label ? <>
+                        {label.value}{" "}
+                        <span className="text-[13px] tracking-[-0.01em] @max-[40rem]:mt-1 @max-[40rem]:block @min-[40rem]:text-sm">
+                          {t("estUnit", { unit: label.unit, mode }).trim()}
+                        </span>
+                      </> : t("estFree")}
+                    </p>
+                    <div className="ml-auto flex items-center gap-1">
+                      <Link href={{ pathname: "/dashboard/chat", query: { model: m.modelId } }}
+                        className="inline-flex min-h-[46px] items-center whitespace-nowrap rounded-xl bg-foreground px-4 text-sm font-semibold text-background hover:bg-accent">
+                        {t("tryChat")}
+                      </Link>
+                      <button type="button" onClick={toggle} aria-expanded={open} aria-label={t("details") + " " + name}
+                        className="grid size-10 shrink-0 place-items-center rounded-lg text-foreground/80 hover:bg-white/10 hover:text-foreground">
+                        <Icon name="down" className={open ? "size-4 rotate-180" : "size-4"} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <dl className="grid grid-cols-3 gap-3 px-4 pt-3 pb-4">
+                  {priceOrder.map(([key, field]) => (
+                    <div key={field} className={`min-w-0 ${modeField[mode] === field ? "text-accent" : ""}`}>
+                      <dt className="text-[13px] font-medium @min-[40rem]:text-sm">{t(key)}</dt>
+                      <dd className="mt-0.5 text-[clamp(15px,5cqw,32px)] leading-[1.1] font-bold tracking-[-0.05em] [overflow-wrap:anywhere]">{price(m[field])}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {open && (
+                  <div className="border-t px-4 py-4 text-sm">
+                    {m.description && <p className="mb-3 max-w-prose leading-relaxed [overflow-wrap:anywhere]">{m.description}</p>}
+                    <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
+                      <span>{m.provider}</span>
+                      <span>{t("cardContext")} {m.contextWindow || "—"}</span>
+                      {features.map((cap) => <span key={cap.name} className="flex items-center gap-1.5"><Icon name={cap.name} />{cap.label}</span>)}
+                      <Link className="text-accent hover:underline" href={"/models/" + encodeURIComponent(m.modelId)}>{t("details")}</Link>
+                    </div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

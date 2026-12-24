@@ -1118,7 +1118,19 @@
     "features": "Features",
     "actions": "Actions",
     "tryChat": "Try in chat",
-    "details": "Model details"
+    "details": "Model details",
+    "estTitle": "{amount} gets you up to {tokens} {mode, select, cache {cached } input {input } output {output } other {}}tokens",
+    "estUnit": "{unit} {mode, select, cache {cached } input {input } output {output } other {}}tokens",
+    "estModeLabel": "How to calculate",
+    "estMix": "Mixed",
+    "estCache": "Cached",
+    "estSlide": "Drag the amount",
+    "estBalance": "Your balance",
+    "estFree": "Free",
+    "estNoteMix": "Estimate for a request with {input} input tokens, {cached} from cache, and {output} output tokens. Your cache share may differ.",
+    "estNoteCache": "Cached pricing applies to text you send again, such as chat history. New text and answers use the input and output prices.",
+    "estNoteInput": "Input is the new text you send to the model.",
+    "estNoteOutput": "Output is the answer the model writes."
   },
   "Wallet": {
     "title": "Wallet",

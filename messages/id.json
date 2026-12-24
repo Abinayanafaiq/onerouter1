@@ -1118,7 +1118,19 @@
     "features": "Fitur",
     "actions": "Tindakan",
     "tryChat": "Coba di chat",
-    "details": "Detail model"
+    "details": "Detail model",
+    "estTitle": "{amount} dapat sampai {tokens} token{mode, select, cache { cache} input { input} output { output} other {}}",
+    "estUnit": "{unit} token{mode, select, cache { cache} input { input} output { output} other {}}",
+    "estModeLabel": "Cara menghitung",
+    "estMix": "Campuran",
+    "estCache": "Cache",
+    "estSlide": "Geser jumlahnya",
+    "estBalance": "Saldo kamu",
+    "estFree": "Gratis",
+    "estNoteMix": "Perkiraan untuk request berisi {input} token input, {cached} dari cache, dan {output} token output. Porsi cache kamu bisa berbeda.",
+    "estNoteCache": "Cache berlaku untuk teks yang dikirim ulang, seperti riwayat chat. Teks baru dan jawaban memakai harga input dan output.",
+    "estNoteInput": "Input adalah teks baru yang kamu kirim ke model.",
+    "estNoteOutput": "Output adalah jawaban yang ditulis model."
   },
   "Wallet": {
     "title": "Dompet",

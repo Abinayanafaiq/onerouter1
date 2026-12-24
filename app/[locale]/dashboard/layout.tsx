@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { auth, signOut } from "@/app/lib/auth";
 import { redirect } from "@/i18n/navigation";
 import { getLocale } from "next-intl/server";
-import { getWalletBalance } from "@/app/lib/wallet";
+import { getRequestBalance } from "@/app/lib/wallet-balance";
 import { idrToToks } from "@/app/lib/constants";
 import { getTelegramGroupUrl } from "@/app/lib/telegram";
 import { getAllPackages } from "@/app/lib/packages";
@@ -37,7 +37,7 @@ export default async function DashboardLayout({
   // are created lazily by getOrCreateWallet only on the first write (top-up /
   // usage), so reading 0 here is fine and avoids the pool timeout.
   const [balance, telegramGroupUrl, tokenPackages, recentAnnouncementTimes, unlimitedOffers] = await Promise.all([
-    userId ? getWalletBalance(userId) : Promise.resolve(0),
+    userId ? getRequestBalance(userId) : Promise.resolve(0),
     getTelegramGroupUrl(),
     // Single short-lived findMany (read-only) for the promo popup — safe for
     // the tiny connection pool, unlike an upsert transaction.
