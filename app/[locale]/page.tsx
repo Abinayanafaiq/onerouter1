@@ -1,24 +1,22 @@
-import { Link } from "@/i18n/navigation";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { Link } from "@/i18n/navigation";
 import { auth } from "@/app/lib/auth";
 import { getEnabledModels } from "@/app/lib/models";
 import { toModelCardData, type ModelCardData } from "@/app/lib/model-card-data";
+import { modelDisplayName } from "@/app/lib/model-display-name";
 import { serializeJsonLd } from "@/app/lib/json-ld";
 import { getSocialImage } from "@/app/lib/site";
+import { getAllPackages } from "@/app/lib/packages";
+import { getUnlimitedOffersFor } from "@/app/lib/unlimited-offers";
+import { PackageBrandIcon, brandGroupOf } from "@/app/components/package-brand-icon";
 import { LandingHeader } from "@/app/components/landing/landing-header";
 import { CodeTabs } from "@/app/components/landing/code-tabs";
 import { PackagePricing, type LandingPackage } from "@/app/components/landing/package-pricing";
 import { MobilePackageCta } from "@/app/components/landing/mobile-package-cta";
-import { getAllPackages } from "@/app/lib/packages";
-import { getUnlimitedOffersFor } from "@/app/lib/unlimited-offers";
-import { UnlimitedOffers, UnlimitedStrip } from "@/app/components/landing/unlimited-offers";
-import { HeroScene } from "@/app/components/landing/hero-scene";
-import { FeatureTabs } from "@/app/components/landing/feature-tabs";
-import { BrandLogo, BrandMark } from "@/app/components/landing/brand-logo";
-import { CountUp } from "@/app/components/landing/count-up";
-import { HarnessGrid } from "@/app/components/landing/harness-grid";
-import { PackageBrandIcon, brandGroupOf } from "@/app/components/package-brand-icon";
+import { BrandMark } from "@/app/components/landing/brand-logo";
+
+export const viewport: Viewport = { colorScheme: "light", themeColor: "#a8cdff" };
 
 export const dynamic = "force-dynamic";
 
@@ -54,24 +52,6 @@ export async function generateMetadata({
   };
 }
 
-const INFRA_ICONS = [
-  <svg key="u" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
-    <path d="M4 7h16M4 12h10M4 17h7M17 17l4 4M21 17l-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>,
-  <svg key="f" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
-    <path d="M13 2 4 14h7l-1 8 9-12h-7z" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>,
-  <svg key="c" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
-    <path d="m8 16-4-4 4-4M16 8l4 4-4 4M14 4l-4 16" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>,
-  <svg key="s" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
-    <path d="M12 2 4 5v6c0 5 3.5 8.5 8 11 4.5-2.5 8-6 8-11V5z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-    <path d="m9 12 2 2 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>,
-];
-
-const PROVIDERS = ["GLM", "DeepSeek", "Alibaba Qwen", "Moonshot AI", "MiniMax"];
-
 /** Sama dengan pengelompokan di halaman Beli Paket (dashboard). */
 const MODEL_GROUPS = [
   { key: "glm", label: "GLM" },
@@ -90,6 +70,24 @@ function packageGroup(allowedModels: string[]): string {
   );
 }
 
+/** Alat yang bisa memakai API key 9inference, mengikuti panduan di /dashboard/docs. */
+const DIRECT_TOOLS = [
+  { name: "OpenCode", logo: "/logos/harness/opencode.svg" },
+  { name: "Zed", logo: "/logos/zed.svg" },
+  { name: "OpenAI SDK", logo: "/logos/harness/openai.svg" },
+];
+const ROUTER_TOOLS = [
+  { name: "Claude Code", logo: "/logos/harness/claudecode.svg" },
+  { name: "Codex", logo: "/logos/harness/codex.svg" },
+  { name: "Cursor", logo: "/logos/harness/cursor.svg" },
+  { name: "Cline", logo: "/logos/harness/cline.svg" },
+];
+
+const primary = "inline-flex min-h-[60px] items-center justify-center rounded-2xl bg-[#0a1845] px-8 text-lg font-semibold text-white transition-colors hover:bg-accent";
+const secondary = "inline-flex min-h-[60px] items-center justify-center rounded-2xl bg-white px-[26px] text-lg font-semibold transition-colors hover:bg-[#dbe8ff]";
+const wrap = "mx-auto max-w-[1280px] px-5 lg:px-12";
+const h2 = "text-[clamp(30px,4vw,46px)] leading-[1.04] font-semibold tracking-[-0.055em] text-balance";
+
 export default async function Home({
   params,
 }: {
@@ -100,8 +98,11 @@ export default async function Home({
   const t = await getTranslations("Landing");
   const tf = await getTranslations("Footer");
   const tc = await getTranslations("Common");
+  const isEn = locale === "en";
+  const lang = isEn ? "en-US" : "id-ID";
+  const rp = (n: number) => "Rp" + n.toLocaleString(lang, { maximumFractionDigits: 4 });
 
-  // Hanya READ (SELECT) — tidak ada penulisan ke database di halaman ini.
+  // Hanya READ (SELECT), tidak ada penulisan ke database di halaman ini.
   const [session, enabledModels, allPackages] = await Promise.all([
     auth(),
     getEnabledModels(),
@@ -110,10 +111,15 @@ export default async function Home({
   const isAuthed = !!session?.user;
   const unlimitedOffers = await getUnlimitedOffersFor((session?.user as { id?: string } | undefined)?.id);
   const models: ModelCardData[] = enabledModels.map(toModelCardData);
-  const modelCount = models.length;
-  const isEn = locale === "en";
+  const active = models.filter((m) => !m.maintenanceMode);
 
-  /* ---------- Paket token (fokus utama landing page) ---------- */
+  // Merek yang disebut di halaman selalu mengikuti model yang benar-benar dijual.
+  const brandNames = [...new Set(active.map((m) => brandGroupOf(m.provider + " " + m.name + " " + m.modelId)))]
+    .flatMap((key) => MODEL_GROUPS.find((g) => g.key === key)?.label ?? []);
+  const brands = brandNames.length
+    ? new Intl.ListFormat(lang, { type: "conjunction" }).format(brandNames)
+    : isEn ? "popular AI models" : "model AI populer";
+
   // Paket yang stoknya habis tidak ditampilkan di landing page; urut dari harga termurah.
   const landingPackages: LandingPackage[] = allPackages
     .filter((p) => p.stock > 0)
@@ -141,45 +147,45 @@ export default async function Home({
       MODEL_GROUPS.find((g) => g.key === key)?.label ??
       (key === "general" ? (isEn ? "All models" : "Semua model") : isEn ? "Others" : "Lainnya"),
   }));
-  const cheapest = landingPackages.find((p) => p.stock > 0) ?? landingPackages[0];
+  const cheapest = landingPackages[0];
+  const largest = landingPackages.reduce<LandingPackage | undefined>(
+    (a, b) => (!a || b.tokenQuota > a.tokenQuota ? b : a), undefined);
 
-  const STEPS = isEn
-    ? [
-        { title: "Sign up free", desc: "Create an account in under a minute." },
-        { title: "Pick a package & pay", desc: "Pay via QRIS or TOKS balance. Processed automatically." },
-        { title: "Use your API key", desc: "Get a key instantly — works with any OpenAI-compatible app." },
-      ]
-    : [
-        { title: "Daftar gratis", desc: "Buat akun kurang dari 1 menit." },
-        { title: "Pilih paket & bayar", desc: "Bayar via QRIS atau saldo TOKS. Diproses otomatis." },
-        { title: "Pakai API key", desc: "API key langsung jadi — bisa dipakai di aplikasi yang kompatibel OpenAI." },
-      ];
+  const offer = [...unlimitedOffers].sort((a, b) => a.price - b.price)[0];
+  const offerTitle = offer && (offer.title ?? (isEn ? `${offer.models.length} models` : `${offer.models.length} model`));
+  const offerTime = offer && (offer.days === 1 ? (isEn ? "24 hours" : "24 jam") : isEn ? `${offer.days} days` : `${offer.days} hari`);
 
-  const INFRA_FEATURES = [
-    { title: t("featureUnifiedTitle"), desc: t("featureUnifiedDesc"), icon: INFRA_ICONS[0] },
-    { title: t("featureFastTitle"), desc: t("featureFastDesc"), icon: INFRA_ICONS[1] },
-    { title: t("featureCompatTitle"), desc: t("featureCompatDesc"), icon: INFRA_ICONS[2] },
-    { title: t("featureSecureTitle"), desc: t("featureSecureDesc"), icon: INFRA_ICONS[3] },
-  ];
+  const minInput = active.length ? Math.min(...active.map((m) => m.inputPricePerMillion)) : null;
+  const minCache = active.length ? Math.min(...active.map((m) => m.cachedInputPricePerMillion)) : null;
+  const startPrices = [offer?.price, cheapest?.price].filter((n): n is number => n !== undefined);
+  const startPrice = startPrices.length ? Math.min(...startPrices) : null;
+  const million = (n: number) => (n / 1_000_000).toLocaleString(lang, { maximumFractionDigits: 1 }) + (isEn ? " million" : " juta");
+
+  // Judul mengikuti stok: tawaran Unlimited selama ada slot, lalu harga per token.
+  const headline = offer
+    ? isEn ? ["Unlimited tokens", `${offerTime}, ${rp(offer.price)}`] : ["Token sepuasnya", `${offerTime}, ${rp(offer.price)}`]
+    : minInput !== null
+      ? isEn ? ["1 million input tokens", `from ${rp(minInput)}`] : ["1 juta token input", `mulai ${rp(minInput)}`]
+      : isEn ? ["AI model APIs", "priced in rupiah"] : ["API model AI", "dalam rupiah"];
+  const intro = offer
+    ? isEn ? [offerTitle, "Pay once with QRIS and get your API key right away."] : [offerTitle, "Bayar sekali pakai QRIS, API key langsung jadi."]
+    : isEn ? [`${brands} with one API key`, "Pay with QRIS, no subscription."] : [`${brands} dengan satu API key`, "Bayar pakai QRIS, tanpa langganan."];
 
   const FAQS = isEn
     ? [
-        { q: "What is a token package?", a: "A token package is a one-time purchase that gives you a fixed number of tokens (input + output) for a set active period. You get a dedicated API key right after payment — no subscription, no auto-renewal." },
-        { q: "Token package or pay-as-you-go balance — which should I pick?", a: "Pick a token package if you want a fixed, cheaper price for a known amount of usage. Pick pay-as-you-go (top up TOKS balance) if your usage is irregular — you only pay for the tokens you actually use, and balance does not expire." },
-        { q: "What is 9inference?", a: "9inference is an affordable AI model API gateway from Indonesia. One OpenAI-compatible endpoint gives you access to DeepSeek, GLM, Qwen, Kimi, MiniMax and more — transparent pricing in rupiah, no subscription." },
-        { q: "Is 9inference compatible with the OpenAI SDK?", a: "Yes. Point your existing OpenAI client to the 9inference base URL, use your 9inference API key, and keep your code unchanged. It works with the official openai SDK, LangChain, and any OpenAI-compatible tool." },
-        { q: "How do I pay?", a: "Via QRIS (all Indonesian e-wallets and mobile banking) or with your TOKS balance. 1 TOKS = Rp1,000. No credit card needed." },
-        { q: "Which AI models are available?", a: "DeepSeek, GLM, Alibaba Qwen, Moonshot AI Kimi, MiniMax and more. Each package card shows which models it covers." },
+        { q: "Unlimited, pay per token, or a token package?", a: "Pick Unlimited to use one model freely for a set time. Pick pay per token if your usage varies: you only pay for what you use, cached input is cheaper, and your balance does not expire. Pick a token package if you want a fixed quota for a set period." },
+        { q: "What is a token package?", a: "A one-time purchase that gives you a fixed number of tokens (input + output, including cached input) for a set active period. You get a dedicated API key after payment, with no subscription and no auto-renewal." },
+        { q: "Is it compatible with the OpenAI SDK?", a: "Yes. Point your OpenAI client to the 9inference base URL and use your 9inference API key. It works with the official openai SDK, LangChain, and other OpenAI-compatible tools." },
+        { q: "How do I pay?", a: "With QRIS (Indonesian e-wallets and mobile banking) or your TOKS balance. 1 TOKS = Rp1,000. No credit card needed." },
+        { q: "Which AI models are available?", a: `${brands}. The rates table on this page always shows the models that are on sale.` },
       ]
     : [
-        { q: "Apa itu paket token?", a: "Paket token adalah pembelian sekali bayar yang memberi Anda sejumlah token (input + output) dengan masa aktif tertentu. API key khusus langsung diberikan setelah pembayaran — tanpa langganan, tanpa perpanjangan otomatis." },
-        { q: "Pilih paket token atau isi saldo (bayar per pemakaian)?", a: "Pilih paket token jika ingin harga lebih hemat untuk pemakaian yang sudah jelas jumlahnya. Pilih isi saldo TOKS jika pemakaian tidak menentu — Anda hanya membayar token yang benar-benar dipakai dan saldo tidak kedaluwarsa." },
-        { q: "Apa itu 9inference?", a: "9inference adalah gateway API model AI murah dari Indonesia. Satu endpoint kompatibel OpenAI untuk mengakses DeepSeek, GLM, Qwen, Kimi, MiniMax & lainnya — harga transparan dalam rupiah, tanpa langganan." },
-        { q: "Apakah 9inference kompatibel dengan OpenAI SDK?", a: "Ya. Cukup arahkan client OpenAI Anda ke base URL 9inference, pakai API key 9inference, dan kode tidak perlu diubah. Mendukung SDK openai resmi, LangChain, dan tool lain yang kompatibel OpenAI." },
-        { q: "Bagaimana cara bayarnya?", a: "Lewat QRIS (semua e-wallet & mobile banking) atau memakai saldo TOKS. 1 TOKS = Rp1.000. Tidak perlu kartu kredit." },
-        { q: "Model AI apa saja yang tersedia?", a: "DeepSeek, GLM, Alibaba Qwen, Moonshot AI Kimi, MiniMax, dan lainnya. Setiap kartu paket menampilkan model apa saja yang bisa dipakai." },
+        { q: "Pilih Unlimited, bayar per token, atau paket token?", a: "Pilih Unlimited kalau ingin memakai satu model sepuasnya selama masa aktif. Pilih bayar per token kalau pemakaian tidak menentu: kamu hanya membayar yang dipakai, input dari cache lebih murah, dan saldo tidak kedaluwarsa. Pilih paket token kalau ingin kuota tetap untuk masa aktif tertentu." },
+        { q: "Apa itu paket token?", a: "Pembelian sekali bayar yang memberi kamu sejumlah token (input + output, termasuk input dari cache) dengan masa aktif tertentu. API key khusus diberikan setelah pembayaran, tanpa langganan dan tanpa perpanjangan otomatis." },
+        { q: "Apakah kompatibel dengan OpenAI SDK?", a: "Ya. Arahkan client OpenAI kamu ke base URL 9inference dan pakai API key 9inference. Bisa dipakai dengan SDK openai resmi, LangChain, dan alat lain yang kompatibel OpenAI." },
+        { q: "Bagaimana cara bayarnya?", a: "Lewat QRIS (e-wallet dan mobile banking) atau saldo TOKS. 1 TOKS = Rp1.000. Tidak perlu kartu kredit." },
+        { q: "Model AI apa saja yang tersedia?", a: `${brands}. Tabel tarif di halaman ini selalu menampilkan model yang sedang dijual.` },
       ];
-
   const faqJsonLd = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
@@ -190,645 +196,305 @@ export default async function Home({
     })),
   };
 
-  const heroPoints = [
-    ...(cheapest
-      ? [
-          <>
-            {isEn ? "From " : "Mulai dari "}
-            <span className="text-foreground">Rp{cheapest.price.toLocaleString(isEn ? "en-US" : "id-ID")}</span>
-          </>,
-        ]
-      : []),
-    isEn ? "Pay via QRIS" : "Bayar via QRIS",
-    isEn ? "No subscription" : "Tanpa langganan",
-    isEn ? "Instant API key" : "API key instan",
-  ];
+  const rates = [
+    { label: "Cache", key: "cachedInputPricePerMillion" },
+    { label: "Input", key: "inputPricePerMillion" },
+    { label: "Output", key: "outputPricePerMillion" },
+  ] as const;
 
   return (
-    <div className="landing-shell relative min-h-screen overflow-x-hidden">
+    <div className="home-sky min-h-screen overflow-x-clip tabular-nums">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqJsonLd) }}
       />
       <LandingHeader isAuthed={isAuthed} />
 
-      <main className="lp-frame pt-16">
-        <UnlimitedStrip offers={unlimitedOffers} isEn={isEn} />
-
-        {/* ============================================================
-            HERO
-            ============================================================ */}
-        <section className="landing-section">
-          <div className="px-4 pb-8 pt-10 sm:px-8 sm:pb-12 sm:pt-16 lg:px-10">
-            <p className="lp-eyebrow">
-              {isEn ? `${modelCount} AI models · OpenAI-compatible` : `${modelCount} model AI · Kompatibel OpenAI`}
-            </p>
-            <h1 className="lp-display mt-6 max-w-5xl text-[3.1rem] sm:text-7xl lg:text-[6.5rem]">
-              <AnimatedWords text={isEn ? "AI Token Packages," : "Paket Token AI,"} />{" "}
-              <em>
-                <AnimatedWords text={isEn ? "cheap & clear" : "murah & jelas"} start={3} />
-              </em>
+      <main>
+        {/* Pembuka: satu tawaran, satu tombol utama */}
+        <section className="relative isolate overflow-hidden bg-[#c9defb]">
+          <img src="/auth-panorama.webp" alt="" width="1051" height="1184" fetchPriority="high"
+            className="absolute top-0 left-0 -z-10 h-[124%] w-full max-w-none object-cover object-[50%_36%]" />
+          <div className="mx-auto min-h-[clamp(620px,60vw,960px)] max-w-[980px] px-5 pt-[clamp(108px,10.5vw,150px)] pb-10 text-center">
+            <h1 className="text-[clamp(41px,8.6vw,110px)] leading-[0.94] font-semibold tracking-[-0.068em]">
+              {headline[0]}<br />{headline[1]}
             </h1>
-          </div>
-
-          <div className="grid border-t lg:grid-cols-12">
-            {/* Ilustrasi hidup + kotak intro */}
-            <HeroScene
-              className="overflow-hidden border-b lg:col-span-8 lg:border-b-0 lg:border-r"
-              isEn={isEn}
-              fromPrice={cheapest ? `Rp${cheapest.price.toLocaleString(isEn ? "en-US" : "id-ID")}` : "Rp—"}
-              intro={
-                <div className="max-w-md lp-outline bg-white p-5 sm:p-6">
-                  <p className="text-[15px] leading-relaxed text-black sm:text-[17px]">
-                    {isEn
-                      ? "Pick a package, pay once, and get an API key instantly. One key for DeepSeek, GLM, Qwen, Kimi and more."
-                      : "Pilih paket, bayar sekali, API key langsung jadi. Satu key untuk DeepSeek, GLM, Qwen, Kimi, dan lainnya."}
-                  </p>
-                  <div className="mt-6 grid gap-2 sm:grid-cols-2">
-                    <a href="#paket-list" className="lp-btn h-11 justify-between px-4 text-[14px]">
-                      {isEn ? "See token packages" : "Lihat paket token"}
-                      <span aria-hidden className="lp-caret" />
-                    </a>
-                    {isAuthed ? (
-                      <Link href="/dashboard/beli-paket" className="lp-btn-ghost h-11 justify-between px-4 text-[14px]">
-                        {isEn ? "Buy a package" : "Beli paket sekarang"}
-                        <span aria-hidden className="lp-caret" />
-                      </Link>
-                    ) : (
-                      <Link href="/register" className="lp-btn-ghost h-11 justify-between px-4 text-[14px]">
-                        {t("registerFree")}
-                        <span aria-hidden className="lp-caret" />
-                      </Link>
-                    )}
-                  </div>
-                  <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5">
-                    {heroPoints.map((point, i) => (
-                      <li
-                        key={i}
-                        className="lp-mono inline-flex items-center gap-1.5 text-[10.5px] uppercase tracking-[0.04em] text-muted-foreground"
-                      >
-                        <span aria-hidden className="h-1.5 w-1.5 bg-[var(--lp-green)]" />
-                        {point}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              }
-            />
-
-            {/* Ubin provider */}
-            <div className="flex flex-col lg:col-span-4">
-              <div className="border-b px-4 py-3 sm:px-6">
-                <span className="lp-label">{t("providersLabel")}</span>
-              </div>
-              <div className="grid flex-1 grid-cols-2 gap-px bg-[var(--lp-line)]">
-                {PROVIDERS.map((p, i) => {
-                  const group = brandGroupOf(p);
-                  return (
-                    <div
-                      key={p}
-                      className="lp-tile lp-scan min-h-24 px-3 text-[15px] tracking-tight sm:min-h-28 sm:text-[17px]"
-                      style={{ animationDelay: `${i * 1.8}s` }}
-                    >
-                      {group && <PackageBrandIcon group={group} className="h-5 w-5 shrink-0 brightness-0" />}
-                      <span className="truncate">{p}</span>
-                    </div>
-                  );
-                })}
-                <Link
-                  href="/models"
-                  className="lp-tile min-h-24 flex-col !gap-1 bg-black px-3 text-white hover:!bg-[var(--lp-green)] hover:text-black sm:min-h-28"
-                >
-                  <span className="lp-display text-3xl">{modelCount}+</span>
-                  <span className="lp-mono text-[10px] uppercase tracking-[0.06em]">{tf("aiModels")}</span>
-                </Link>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ============================================================
-            HARNESS & TOOL YANG DIDUKUNG (dinding logo ala baseten)
-            ============================================================ */}
-        <section id="harness" className="landing-section lp-rule scroll-mt-16">
-          <HarnessGrid isEn={isEn} isAuthed={isAuthed} />
-        </section>
-
-        {/* ============================================================
-            PERNYATAAN
-            ============================================================ */}
-        <section className="landing-section lp-rule px-4 py-20 sm:px-8 sm:py-28 lg:px-10">
-          <p className="lp-reveal lp-display mx-auto max-w-4xl text-center text-[1.75rem] !leading-[1.15] !tracking-[-0.02em] sm:text-[2.5rem]">
-            {t("subheadline")}
-          </p>
-        </section>
-
-        {/* Slot Unlimited: hanya muncul saat ada yang bisa dibeli */}
-        <UnlimitedOffers offers={unlimitedOffers} isEn={isEn} />
-
-        {/* ============================================================
-            HARGA PAKET TOKEN (fokus utama)
-            ============================================================ */}
-        <section id="paket" className="landing-section lp-rule scroll-mt-16 px-4 py-16 sm:px-8 sm:py-24 lg:px-10">
-          <SectionHead
-            eyebrow={isEn ? "Token packages" : "Paket token"}
-            title={isEn ? "Pay once. Get your key." : "Bayar sekali. Key langsung jadi."}
-            desc={
-              isEn
-                ? "No subscription, no auto-renewal. Every package comes with a dedicated API key."
-                : "Tanpa langganan, tanpa perpanjangan otomatis. Setiap paket dapat API key khusus."
-            }
-          />
-
-          <div id="paket-list" className="lp-reveal mt-10 scroll-mt-24 sm:mt-12">
-            <PackagePricing packages={landingPackages} groups={packageGroups} isEn={isEn} />
-          </div>
-
-          <p className="mt-6 text-[13px] leading-relaxed text-muted-foreground">
-            {isEn ? "Token quota counts input + output. " : "Kuota token dihitung input + output. "}
-            {isEn ? "Prefer to pay only for what you use? " : "Mau bayar sesuai pemakaian saja? "}
-            <a href="#payg" className="text-black underline underline-offset-4 hover:bg-[var(--lp-green-soft)]">
-              {isEn ? "See pay-as-you-go rates" : "Lihat tarif per model"}
-            </a>
-          </p>
-        </section>
-
-        {/* ============================================================
-            CARA BELI — 3 langkah
-            ============================================================ */}
-        <section className="landing-section lp-rule px-4 py-16 sm:px-8 sm:py-24 lg:px-10">
-          <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-            <SectionHead
-              eyebrow={isEn ? "How it works" : "Cara beli"}
-              title={isEn ? "Three steps to your API key" : "Tiga langkah, API key siap"}
-            />
-            <Link
-              href={isAuthed ? "/dashboard/beli-paket" : "/register"}
-              className="lp-btn h-12 w-full justify-between px-5 text-sm sm:w-auto sm:min-w-56"
-            >
-              {isAuthed ? (isEn ? "Buy a package" : "Beli paket sekarang") : isEn ? "Sign up free" : "Daftar gratis"}
-              <span aria-hidden className="lp-caret" />
-            </Link>
-          </div>
-          <ol className="lp-cells lp-reveal mt-10 grid sm:mt-12 sm:grid-cols-3">
-            {STEPS.map((s, i) => (
-              <li key={s.title} className="lp-cell relative bg-white p-6 sm:p-8">
-                <span className="lp-mono text-[11px] text-muted-foreground">STEP</span>
-                <div className="lp-display mt-2 text-6xl">0{i + 1}</div>
-                <h3 className="mt-10 text-[17px] tracking-tight text-foreground">{s.title}</h3>
-                <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{s.desc}</p>
-                {i < STEPS.length - 1 && (
-                  <span aria-hidden className="absolute right-6 top-8 hidden h-2.5 w-2.5 bg-[var(--lp-green)] sm:block" />
-                )}
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        {/* ============================================================
-            TARIF PER MODEL (bayar per pemakaian)
-            ============================================================ */}
-        <section id="payg" className="landing-section lp-rule scroll-mt-20 px-4 py-16 sm:px-8 sm:py-24 lg:px-10">
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-            <SectionHead
-              eyebrow={isEn ? "Alternative: pay as you go" : "Alternatif: bayar per pemakaian"}
-              title={isEn ? "Per-model rates" : "Tarif per model"}
-              desc={
-                isEn
-                  ? "Top up TOKS balance and pay only for tokens used. Balance never expires."
-                  : "Isi saldo TOKS, bayar hanya token yang dipakai. Saldo tidak kedaluwarsa."
-              }
-            />
-            <p className="lp-mono inline-flex shrink-0 items-center gap-2 self-start bg-[var(--lp-green-soft)] px-3 py-2 text-[12px] text-black sm:self-auto">
-              1 TOKS <span aria-hidden>=</span> Rp1.000
+            <p className="mx-auto mt-5 max-w-[560px] text-[19px] leading-[1.4] font-medium">
+              <span className="block text-balance">{intro[0]}</span>
+              <span className="block text-balance">{intro[1]}</span>
             </p>
-          </div>
-
-          <div className="lp-reveal mt-10 sm:mt-12">
-            <PremiumPricingTable models={models} t={t} tc={tc} isEn={isEn} />
-          </div>
-
-          <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-            <Link href={isAuthed ? "/dashboard/wallet" : "/register"} className="lp-btn h-12 justify-between px-5 text-sm sm:min-w-52">
-              {isEn ? "Top up balance" : "Isi saldo TOKS"}
-              <span aria-hidden className="lp-caret" />
-            </Link>
-            <Link href="/models" className="lp-btn-ghost h-12 px-5 text-sm">
-              {t("viewAllModelsArrow")}
-            </Link>
-          </div>
-        </section>
-
-        {/* ============================================================
-            KEUNGGULAN PLATFORM
-            ============================================================ */}
-        <section id="platform" className="landing-section lp-rule scroll-mt-20 pt-16 sm:pt-24">
-          <div className="px-4 sm:px-8 lg:px-10">
-            <SectionHead eyebrow={t("infraEyebrow")} title={t("infraTitle")} desc={t("infraDesc")} />
-          </div>
-          <div className="mt-10 sm:mt-12">
-            <FeatureTabs items={INFRA_FEATURES} label={t("infraEyebrow")} />
-          </div>
-        </section>
-
-        {/* ============================================================
-            DEVELOPER EXPERIENCE
-            ============================================================ */}
-        <section className="landing-section px-4 py-16 sm:px-8 sm:py-24 lg:px-10">
-          <SectionHead
-            eyebrow={t("dxEyebrow")}
-            title={t("dxTitle")}
-            desc={
-              isEn
-                ? "Already using the OpenAI SDK? Just point your client to our base URL — done."
-                : "Sudah pakai OpenAI SDK? Cukup arahkan client ke base URL kami — selesai."
-            }
-          />
-          <div className="lp-reveal mt-10 min-w-0 sm:mt-12">
-            <CodeTabs />
-          </div>
-        </section>
-
-        {/* ============================================================
-            FAQ
-            ============================================================ */}
-        <section className="landing-section lp-rule px-4 py-16 sm:px-8 sm:py-24 lg:px-10">
-          <div className="grid gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-4">
-              <SectionHead
-                eyebrow={isEn ? "Frequently Asked Questions" : "Pertanyaan Umum"}
-                title={isEn ? "Still unsure? Read this" : "Masih bingung? Baca ini"}
-              />
-            </div>
-            <div className="lp-reveal border-t lg:col-span-8">
-              {FAQS.map((f) => (
-                <details key={f.q} className="lp-faq group border-b">
-                  <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-6 py-5 text-[16px] text-foreground">
-                    {f.q}
-                    <span className="lp-faq-icon inline-flex h-7 w-7 shrink-0 items-center justify-center border border-[var(--lp-line)] transition-colors">
-                      <svg viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5 transition-transform duration-200 group-open:rotate-45" aria-hidden>
-                        <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
-                      </svg>
-                    </span>
-                  </summary>
-                  <p className="pb-6 pr-12 text-[14px] leading-relaxed text-muted-foreground">{f.a}</p>
-                </details>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* ============================================================
-            FINAL CTA + angka
-            ============================================================ */}
-        <section className="landing-section lp-rule overflow-hidden pt-20 sm:pt-28">
-          <div className="px-4 text-center sm:px-8">
-            <p className="lp-eyebrow">{isEn ? "Get started" : "Mulai sekarang"}</p>
-            <h2 className="lp-display mx-auto mt-6 max-w-5xl text-[2.75rem] sm:text-7xl">
-              {isEn ? (
-                <>Start saving on AI <em>today</em></>
+            <div className="mt-[26px] flex flex-wrap justify-center gap-2.5">
+              {offer ? (
+                <Link href={`/checkout/${offer.id}`} className={primary}>
+                  {offer.available === 1
+                    ? isEn ? "Take the last slot" : "Ambil slot terakhir"
+                    : isEn ? `Take 1 of ${offer.available} slots` : `Ambil 1 dari ${offer.available} slot`}
+                </Link>
               ) : (
-                <>Hemat biaya AI <em>mulai hari ini</em></>
-              )}
-            </h2>
-            <p className="mx-auto mt-5 max-w-md text-[15px] leading-relaxed text-muted-foreground sm:text-base">
-              {isEn
-                ? "Pick a token package, pay via QRIS, and your API key is ready in seconds."
-                : "Pilih paket token, bayar via QRIS, API key siap dalam hitungan detik."}
-            </p>
-            <div className="mt-8 flex flex-col gap-2 sm:flex-row sm:justify-center">
-              <a href="#paket" className="lp-btn h-12 justify-between px-5 text-sm sm:min-w-52">
-                {isEn ? "See token packages" : "Lihat paket token"}
-                <span aria-hidden className="lp-caret" />
-              </a>
-              {!isAuthed && (
-                <Link href="/register" className="lp-btn-ghost h-12 justify-between px-5 text-sm sm:min-w-44">
-                  {t("registerFree")}
-                  <span aria-hidden className="lp-caret" />
+                <Link href={isAuthed ? "/dashboard" : "/register"} className={primary}>
+                  {isAuthed ? tc("openConsole") : tc("register")}
                 </Link>
               )}
+              <a href="#payg" className={secondary}>{offer ? (isEn ? "Pay per token" : "Bayar per token") : isEn ? "See prices" : "Lihat harga"}</a>
             </div>
           </div>
+        </section>
 
-          <SlabStrip />
+        {/* Alat yang didukung */}
+        <section aria-label={isEn ? "Supported tools" : "Alat yang didukung"}
+          className={`${wrap} flex flex-wrap items-center justify-center gap-x-8 gap-y-4 py-7 text-base font-semibold`}>
+          <span className="font-medium text-muted-foreground">{isEn ? "Works directly in" : "Langsung jalan di"}</span>
+          {DIRECT_TOOLS.map((tool) => <Tool key={tool.name} {...tool} />)}
+          <span className="font-medium text-muted-foreground">{isEn ? "Through 9router" : "Lewat 9router"}</span>
+          {ROUTER_TOOLS.map((tool) => <Tool key={tool.name} {...tool} />)}
+        </section>
 
-          <dl className="grid grid-cols-1 border-t sm:grid-cols-3">
-            {[
-              { value: modelCount, prefix: "", label: tf("aiModels") },
-              ...(cheapest
-                ? [{ value: cheapest.price, prefix: "Rp", label: isEn ? "Packages from" : "Paket mulai dari" }]
-                : []),
-              { value: 1000, prefix: "Rp", label: "= 1 TOKS" },
-            ].map((s, i) => (
-              <div key={s.label} className={`flex flex-col-reverse px-4 py-8 sm:px-8 sm:py-10 ${i > 0 ? "border-t sm:border-l sm:border-t-0" : ""}`}>
-                <dt className="lp-label mt-3">{s.label}</dt>
-                <dd className="lp-display text-5xl sm:text-6xl">
-                  <CountUp value={s.value} prefix={s.prefix} locale={isEn ? "en-US" : "id-ID"} />
-                </dd>
-              </div>
+        {/* Tiga cara bayar */}
+        <section id="cara-bayar" className={`${wrap} scroll-mt-20 pt-5 pb-14 sm:pb-20`}>
+          <h2 className={h2}>{isEn ? "Choose how to pay" : "Pilih cara bayarmu"}</h2>
+          <div className="mt-6 flex flex-wrap gap-3.5 [&>article]:flex [&>article]:min-w-0 [&>article]:flex-col [&>article]:justify-between [&>article]:gap-8 [&>article]:rounded-3xl [&>article]:p-[26px]">
+            {offer && (
+              <article className="home-dark flex-[1.25_1_290px] bg-accent text-white">
+                <div>
+                  <h3 className="text-[22px] font-semibold tracking-[-0.035em]">Unlimited</h3>
+                  <p className="mt-2 text-base leading-[1.45]">
+                    {isEn
+                      ? `Unlimited ${offerTitle} for ${offerTime}, ${offer.limit} concurrent ${offer.limit === 1 ? "request" : "requests"}.`
+                      : `${offerTitle} sepuasnya selama ${offerTime}, ${offer.limit} request bersamaan.`}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-end justify-between gap-3.5">
+                  <div>
+                    <p className="text-[clamp(40px,4vw,50px)] leading-none font-semibold tracking-[-0.06em]">{rp(offer.price)}</p>
+                    <p className="mt-1.5 text-[15px] font-semibold">
+                      {isEn ? `${offer.available} ${offer.available === 1 ? "slot" : "slots"} left` : `Sisa ${offer.available} slot`}
+                    </p>
+                  </div>
+                  <Link href={`/checkout/${offer.id}`} className="inline-flex min-h-[50px] items-center rounded-xl bg-white px-[22px] text-base font-semibold text-[#0a1845] transition-colors hover:bg-[#dbe8ff]">
+                    {isEn ? "Buy plan" : "Beli plan"}
+                  </Link>
+                </div>
+                {unlimitedOffers.length > 1 && (
+                  <Link href="/dashboard/beli-plan" className="-mt-3 text-[15px] font-medium underline underline-offset-4">
+                    {isEn ? `See all ${unlimitedOffers.length} Unlimited plans` : `Lihat ${unlimitedOffers.length} Plan Unlimited`}
+                  </Link>
+                )}
+              </article>
+            )}
+            {minInput !== null && minCache !== null && (
+              <article className="flex-[1_1_290px] bg-white">
+                <div>
+                  <h3 className="text-[22px] font-semibold tracking-[-0.035em]">{isEn ? "Pay per token" : "Bayar per token"}</h3>
+                  <p className="mt-2 text-base leading-[1.45] text-muted-foreground">
+                    {isEn ? `${brands}. Your balance does not expire.` : `${brands}. Saldo tidak kedaluwarsa.`}
+                  </p>
+                </div>
+                <div>
+                  <dl className="flex flex-wrap gap-x-6 gap-y-2">
+                    {[[isEn ? "Cache from" : "Cache mulai", minCache], [isEn ? "Input from" : "Input mulai", minInput]].map(([label, value]) => (
+                      <div key={label}>
+                        <dt className="text-sm text-muted-foreground">{label}</dt>
+                        <dd className="mt-0.5 text-[28px] leading-tight font-semibold tracking-[-0.05em]">{rp(value as number)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="mt-1.5 text-sm text-muted-foreground">{isEn ? "per 1 million tokens" : "per 1 juta token"}</p>
+                  <a href="#payg" className="mt-4 inline-flex min-h-11 items-center text-base font-semibold text-accent underline underline-offset-4">{isEn ? "See all rates" : "Lihat semua tarif"}</a>
+                </div>
+              </article>
+            )}
+            {cheapest && (
+              <article className="flex-[1_1_290px] bg-white">
+                <div>
+                  <h3 className="text-[22px] font-semibold tracking-[-0.035em]">{isEn ? "Token package" : "Paket token"}</h3>
+                  <p className="mt-2 text-base leading-[1.45] text-muted-foreground">
+                    {isEn
+                      ? `A fixed quota with its own API key. ${million(cheapest.tokenQuota)} tokens for ${cheapest.durationDays} days.`
+                      : `Kuota tetap dengan API key khusus. ${million(cheapest.tokenQuota)} token untuk ${cheapest.durationDays} hari.`}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">{isEn ? "From" : "Mulai"}</p>
+                  <p className="text-[36px] leading-none font-semibold tracking-[-0.055em]">{rp(cheapest.price)}</p>
+                  {largest && largest.tokenQuota > cheapest.tokenQuota && (
+                    <p className="mt-2 text-[15px] text-muted-foreground">
+                      {isEn ? `Other packages up to ${million(largest.tokenQuota)} tokens` : `Paket lain sampai ${million(largest.tokenQuota)} token`}
+                    </p>
+                  )}
+                  <a href="#paket" className="mt-3 inline-flex min-h-11 items-center text-base font-semibold text-accent underline underline-offset-4">{isEn ? "See all packages" : "Lihat semua paket"}</a>
+                </div>
+              </article>
+            )}
+          </div>
+        </section>
+
+        {/* Tarif per model */}
+        <section id="payg" className={`${wrap} scroll-mt-20 pb-14 sm:pb-20`}>
+          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+            <h2 className={h2}>{isEn ? "Rates per model" : "Tarif per model"}</h2>
+            <p className="text-base text-muted-foreground">{isEn ? "Price per 1 million tokens" : "Harga per 1 juta token"}</p>
+          </div>
+          {models.length ? (
+            <ul className="mt-6 grid gap-2.5">
+              {models.map((m) => {
+                const brand = brandGroupOf(m.provider + " " + m.name + " " + m.modelId);
+                return (
+                  <li key={m.id} className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-3xl bg-white px-5 py-[18px] sm:px-[26px]">
+                    <div className="flex min-w-0 flex-[1_1_300px] items-center gap-3.5">
+                      <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#e4efff]">
+                        {brand ? <PackageBrandIcon group={brand} className="size-6 brightness-0" /> : m.provider.charAt(0)}
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-[18px] leading-tight font-semibold tracking-[-0.03em] [overflow-wrap:anywhere]">
+                          <Link href={`/models/${encodeURIComponent(m.modelId)}`} className="underline-offset-4 hover:underline">{modelDisplayName(m)}</Link>
+                        </h3>
+                        <p className="mt-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+                          <code className="font-mono">{m.modelId}</code>
+                          {m.contextWindow && <> · {isEn ? "context" : "konteks"} {m.contextWindow}</>}
+                          {m.maintenanceMode && <> · <strong className="text-foreground">{tc("maintenance")}</strong></>}
+                        </p>
+                      </div>
+                    </div>
+                    <dl className="grid w-full grid-cols-3 gap-3 sm:w-[430px]">
+                      {rates.map(({ label, key }) => (
+                        <div key={key} className="min-w-0">
+                          <dt className="text-sm text-muted-foreground">{label}</dt>
+                          <dd className="mt-0.5 text-[clamp(15px,4.8vw,26px)] leading-tight font-semibold tracking-[-0.05em]">{rp(m[key])}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-6 rounded-3xl bg-white p-8 text-center text-muted-foreground">{isEn ? "Prices are being updated." : "Harga sedang diperbarui."}</p>
+          )}
+          <p className="mt-4 max-w-[820px] text-sm leading-relaxed text-muted-foreground">{t("pricingTableNote")}</p>
+          <div className="mt-5 flex flex-wrap gap-2.5">
+            <Link href={isAuthed ? "/dashboard/wallet" : "/register"} className="inline-flex min-h-[52px] items-center rounded-xl bg-[#0a1845] px-6 text-base font-semibold text-white transition-colors hover:bg-accent">
+              {isAuthed ? tc("topUp") : tc("register")}
+            </Link>
+            <Link href="/models" className="inline-flex min-h-[52px] items-center rounded-xl bg-white px-6 text-base font-semibold transition-colors hover:bg-[#dbe8ff]">{tc("viewAllModels")}</Link>
+          </div>
+        </section>
+
+        {/* Semua paket token */}
+        <section id="paket" className={`${wrap} scroll-mt-20 pb-14 sm:pb-20`}>
+          <h2 className={h2}>{isEn ? "All token packages" : "Semua paket token"}</h2>
+          <p className="mt-3 mb-6 max-w-[620px] text-[17px] leading-relaxed text-muted-foreground">
+            {isEn
+              ? "Pay once, no auto-renewal. The quota counts input and output, including cached input."
+              : "Sekali bayar, tanpa perpanjangan otomatis. Kuota menghitung input dan output, termasuk input dari cache."}
+          </p>
+          <PackagePricing packages={landingPackages} groups={packageGroups} isEn={isEn} />
+        </section>
+
+        {/* Contoh kode */}
+        {active[0] && (
+          <section id="platform" className={`${wrap} grid scroll-mt-20 items-center gap-x-14 gap-y-8 pb-14 sm:pb-20 lg:grid-cols-[5fr_7fr]`}>
+            <div>
+              <h2 className={h2}>{isEn ? "Change two lines, keep the rest" : "Ganti dua baris, sisanya tetap"}</h2>
+              <p className="mt-4 max-w-[440px] text-[17px] leading-relaxed text-muted-foreground">
+                {isEn
+                  ? "Already using the OpenAI SDK? Change the base URL and API key, then run it. This example uses a model that is available now."
+                  : "Sudah pakai OpenAI SDK? Ganti base URL dan API key, lalu jalankan. Contoh ini memakai model yang tersedia sekarang."}
+              </p>
+            </div>
+            <CodeTabs model={active[0].modelId} isEn={isEn} />
+          </section>
+        )}
+
+        {/* FAQ */}
+        <section className={`${wrap} grid gap-x-14 gap-y-6 pb-16 sm:pb-24 lg:grid-cols-[5fr_7fr]`}>
+          <h2 className={h2}>{isEn ? "Common questions" : "Yang sering ditanyakan"}</h2>
+          <div className="border-t">
+            {FAQS.map((f) => (
+              <details key={f.q} className="group border-b">
+                <summary className="flex min-h-[60px] cursor-pointer list-none items-center justify-between gap-6 py-4 text-[17px] leading-snug font-semibold tracking-[-0.015em] [&::-webkit-details-marker]:hidden">
+                  {f.q}
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden className="size-5 shrink-0 transition-transform group-open:rotate-45">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                </summary>
+                <p className="max-w-[640px] pb-5 text-base leading-relaxed text-muted-foreground">{f.a}</p>
+              </details>
             ))}
-          </dl>
+          </div>
         </section>
       </main>
 
-      {/* ============================================================
-          FOOTER
-          ============================================================ */}
-      <footer className="lp-invert landing-section px-4 pb-24 pt-14 sm:px-8 sm:pb-10 lg:px-10">
-        <div className="mx-auto max-w-[1320px]">
-          <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4">
+      <footer className="home-dark bg-[#0a1845] pt-14 pb-24 text-white sm:pb-10">
+        <div className={wrap}>
+          <div className="flex flex-wrap items-end justify-between gap-6 border-b border-white/20! pb-10">
+            <p className="text-[clamp(32px,5vw,60px)] leading-none font-semibold tracking-[-0.06em]">
+              {startPrice === null
+                ? isEn ? "Ready when you are" : "Mulai kapan saja"
+                : isEn ? `Start from ${rp(startPrice)}` : `Mulai dari ${rp(startPrice)}`}
+            </p>
+            <Link href={isAuthed ? "/dashboard" : "/register"} className="inline-flex min-h-[56px] items-center rounded-2xl bg-white px-7 text-[17px] font-semibold text-[#0a1845] transition-colors hover:bg-[#dbe8ff]">
+              {isAuthed ? tc("openConsole") : tc("register")}
+            </Link>
+          </div>
+          <div className="grid gap-10 py-10 sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <Link href="/" aria-label="9inference" className="text-white">
-                <BrandLogo />
+              <Link href="/" className="inline-flex items-center gap-2 text-[21px] font-semibold tracking-[-0.05em]">
+                <BrandMark className="h-5 w-auto" accent="#6f9bff" />9inference
               </Link>
-              <p className="mt-4 max-w-xs text-[14px] leading-relaxed text-[var(--muted-foreground)]">{tf("tagline")}</p>
-              <Link href="/status" className="mt-6 inline-flex items-center gap-2 text-[13px] text-white hover:text-[var(--lp-green)]">
-                <span aria-hidden className="lp-live h-2 w-2 bg-[var(--lp-green)]" />
-                {tf("status")}
-              </Link>
+              <p className="mt-3 max-w-xs text-[15px] leading-relaxed text-[#c5d4f7]">{tf("tagline")}</p>
             </div>
-
-            <FooterCol
-              title={t("providersLabel")}
-              links={[
-                { label: tf("aiModels"), href: "/models" },
-                { label: tf("tokenPricing"), href: "/pricing" },
-                { label: tc("blog"), href: "/blog" },
-                { label: tf("status"), href: "/status" },
-                { label: tc("dashboard"), href: "/dashboard" },
-              ]}
-            />
-            <FooterCol
-              title={tf("account")}
-              links={[
-                { label: tc("login"), href: "/login" },
-                { label: tc("register"), href: "/register" },
-                { label: tc("topUp"), href: "/dashboard/wallet" },
-                { label: tf("terms"), href: "/terms" },
-              ]}
-            />
-            <FooterCol
-              title={tf("learn")}
-              links={[
-                { label: tf("apiCheap"), href: "/blog/api-model-ai-murah-indonesia" },
-                { label: tf("deepseekCheap"), href: "/blog/deepseek-api-murah-cara-pakai" },
-                { label: tf("openaiAlt"), href: "/blog/alternatif-openai-api-murah" },
-                { label: tf("payPerToken"), href: "/blog/bayar-per-token-vs-langganan" },
-              ]}
-            />
+            <FooterCol title={tf("product")} links={[
+              { label: tf("aiModels"), href: "/models" },
+              { label: tf("tokenPricing"), href: "/pricing" },
+              { label: tc("blog"), href: "/blog" },
+              { label: tf("status"), href: "/status" },
+            ]} />
+            <FooterCol title={tf("account")} links={[
+              { label: tc("login"), href: "/login" },
+              { label: tc("registerShort"), href: "/register" },
+              { label: tc("topUp"), href: "/dashboard/wallet" },
+              { label: tf("terms"), href: "/terms" },
+            ]} />
+            <FooterCol title={tf("learn")} links={[
+              { label: tf("apiCheap"), href: "/blog/api-model-ai-murah-indonesia" },
+              { label: tf("deepseekCheap"), href: "/blog/deepseek-api-murah-cara-pakai" },
+              { label: tf("openaiAlt"), href: "/blog/alternatif-openai-api-murah" },
+              { label: tf("payPerToken"), href: "/blog/bayar-per-token-vs-langganan" },
+            ]} />
           </div>
-
-          <Link
-            href="/"
-            aria-label="9inference"
-            className="lp-display mt-16 flex select-none items-center gap-[0.12em] text-[18vw] leading-[0.8] !tracking-[-0.06em] text-white transition-colors hover:text-[var(--lp-green)] sm:mt-20 lg:text-[16rem]"
-          >
-            <BrandMark className="h-[0.62em] w-auto shrink-0" />
-            9inference
-          </Link>
-
-          <div className="mt-8 flex flex-col gap-2 border-t pt-5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="lp-mono text-[11px] uppercase tracking-[0.04em] text-[var(--muted-foreground)]">
-              {isEn ? "No subscription. No hidden fees." : "Tanpa langganan. Tanpa biaya tersembunyi."}
-            </p>
-            <p className="lp-mono text-[11px] uppercase tracking-[0.04em] text-[var(--muted-foreground)]">
-              {tf("copyright", { year: new Date().getFullYear() })}
-            </p>
-          </div>
+          <p className="text-sm text-[#c5d4f7]">{tf("copyright", { year: new Date().getFullYear() })}</p>
         </div>
       </footer>
 
-      {/* Tombol lengket di HP — muncul setelah melewati daftar paket */}
-      <MobilePackageCta
-        label={
-          cheapest
-            ? isEn
-              ? `See packages · from Rp${cheapest.price.toLocaleString("en-US")}`
-              : `Lihat paket · mulai Rp${cheapest.price.toLocaleString("id-ID")}`
-            : isEn
-              ? "See token packages"
-              : "Lihat paket token"
-        }
-      />
+      <MobilePackageCta label={
+        startPrice === null
+          ? isEn ? "See payment options" : "Lihat pilihan bayar"
+          : isEn ? `See options from ${rp(startPrice)}` : `Lihat pilihan mulai ${rp(startPrice)}`
+      } />
     </div>
   );
 }
 
-/* ===== Helpers ===== */
-
-/** Teks yang muncul kata demi kata saat halaman dibuka. */
-function AnimatedWords({ text, start = 0 }: { text: string; start?: number }) {
-  const words = text.split(" ");
+function Tool({ name, logo }: { name: string; logo: string }) {
   return (
-    <>
-      {words.map((w, i) => (
-        <span key={i}>
-          <span className="lp-word" style={{ animationDelay: `${0.08 + (start + i) * 0.09}s` }}>
-            {w}
-          </span>
-          {i < words.length - 1 ? " " : null}
-        </span>
-      ))}
-    </>
-  );
-}
-
-function SectionHead({
-  eyebrow,
-  title,
-  desc,
-  center = false,
-}: {
-  eyebrow: string;
-  title: string;
-  desc?: string;
-  center?: boolean;
-}) {
-  return (
-    <div className={`lp-reveal ${center ? "mx-auto max-w-2xl text-center" : "max-w-2xl"}`}>
-      <p className="lp-eyebrow">{eyebrow}</p>
-      <h2 className="lp-display mt-5 text-[2.4rem] sm:text-[3.5rem]">{title}</h2>
-      {desc && <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-muted-foreground sm:text-[17px]">{desc}</p>}
-    </div>
-  );
-}
-
-function FooterCol({
-  title,
-  links,
-}: {
-  title: string;
-  links: { label: string; href: string }[];
-}) {
-  return (
-    <div>
-      <div className="lp-mono bg-white px-2.5 py-1.5 text-[11px] uppercase tracking-[0.04em] text-black">{title}</div>
-      <ul className="mt-4 space-y-2.5">
-        {links.map((l) => (
-          <li key={l.href}>
-            <Link href={l.href} className="block text-[14px] text-white transition hover:text-[var(--lp-green)]">
-              {l.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** Deretan lempengan isometrik, memudar dari hijau pucat ke hitam. */
-function SlabStrip() {
-  const n = 14;
-  const slabs = Array.from({ length: n }, (_, i) => {
-    const t = i / (n - 1);
-    const x = 40 + i * 92;
-    const lift = Math.sin(t * Math.PI * 1.3) * 26;
-    const dark = t > 0.78;
-    const top = dark ? "#ffffff" : `rgba(199,226,192,${0.35 + t * 0.6})`;
-    const side = dark ? "#000000" : `rgba(150,190,140,${0.25 + t * 0.6})`;
-    const y = 70 - lift;
-    return (
-      <g key={i} className="lp-wave" style={{ animationDelay: `${(i * 0.16).toFixed(2)}s` }}>
-        <polygon points={`${x},${y + 40} ${x + 60},${y} ${x + 80},${y + 12} ${x + 20},${y + 52}`} fill={top} stroke={dark ? "#000" : "none"} strokeWidth="1" />
-        <polygon points={`${x + 20},${y + 52} ${x + 80},${y + 12} ${x + 80},${y + 26} ${x + 20},${y + 66}`} fill={side} />
-      </g>
-    );
-  });
-  return (
-    <div className="mt-16 overflow-hidden sm:mt-20" aria-hidden>
-      <svg viewBox="0 0 1320 150" className="h-auto w-full min-w-[720px]" preserveAspectRatio="xMidYMid meet">
-        {slabs}
-      </svg>
-    </div>
-  );
-}
-
-/** Status model: kotak hijau = aktif, kotak kosong = pemeliharaan. */
-function ModelStatus({ maintenance, tc }: { maintenance: boolean; tc: (key: string) => string }) {
-  return (
-    <span className={`inline-flex items-center gap-2 text-xs font-medium ${maintenance ? "text-muted-foreground" : "text-foreground"}`}>
-      <span
-        aria-hidden
-        className={`h-2 w-2 ${maintenance ? "border border-[var(--lp-sage)]" : "bg-[var(--lp-green)]"}`}
-      />
-      {maintenance ? tc("maintenance") : tc("active")}
+    <span className="flex items-center gap-2">
+      <img src={logo} alt="" width="22" height="22" className="size-[22px] object-contain brightness-0" />
+      {name}
     </span>
   );
 }
 
-function PremiumPricingTable({
-  models,
-  t,
-  tc,
-  isEn,
-}: {
-  models: ModelCardData[];
-  t: (key: string) => string;
-  tc: (key: string) => string;
-  isEn: boolean;
-}) {
-  if (models.length === 0) {
-    return (
-      <div className="border p-10 text-center text-sm text-muted-foreground">
-        {isEn ? "Prices are being updated." : "Harga sedang diperbarui."}
-      </div>
-    );
-  }
-  const nf = (n: number) => n.toLocaleString(isEn ? "en-US" : "id-ID", { maximumFractionDigits: 4 });
-  const toks = (n: number) => (n / 1000).toLocaleString(isEn ? "en-US" : "id-ID", { maximumFractionDigits: 4 });
-  const rates = [
-    { label: "Input", key: "inputPricePerMillion" },
-    { label: isEn ? "Cached input" : "Cache input", key: "cachedInputPricePerMillion" },
-    { label: "Output", key: "outputPricePerMillion" },
-  ] as const;
-  const perM = isEn ? "per 1M tokens" : "per 1 juta token";
-  const th = "px-2 py-3 text-[13px] font-semibold text-[var(--lp-ink-2)] lg:px-5";
-  const modelName = "text-[15px] font-semibold tracking-[-0.015em] text-foreground underline-offset-4 hover:underline";
-  const price = "text-[15px] font-semibold tracking-[-0.015em] tabular-nums text-foreground";
-
+function FooterCol({ title, links }: { title: string; links: { label: string; href: string }[] }) {
   return (
-    <div className="border [font-family:var(--font-geist-sans),sans-serif]">
-      {/* HP: daftar ringkas, tanpa scroll horizontal */}
-      <ul className="md:hidden">
-        {models.map((m) => (
-          <li key={m.id} className="border-b px-4 py-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <Link
-                  href={`/models/${encodeURIComponent(m.modelId)}`}
-                  className={`block [overflow-wrap:anywhere] ${modelName}`}
-                >
-                  {m.name}
-                </Link>
-                <div className="mt-0.5 text-[13px] text-muted-foreground">
-                  {m.provider}
-                  {m.contextWindow ? <span> · {m.contextWindow}</span> : null}
-                </div>
-              </div>
-              {m.maintenanceMode && <ModelStatus maintenance tc={tc} />}
-            </div>
-            <dl className="mt-3 grid grid-cols-3 gap-2 [overflow-wrap:anywhere]">
-              {rates.map(({ label, key }) => (
-                <div key={key}>
-                  <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-                  <dd className={`mt-1 ${price}`}>Rp{nf(m[key])}</dd>
-                </div>
-              ))}
-            </dl>
+    <div>
+      <h2 className="text-base font-semibold">{title}</h2>
+      <ul className="mt-2">
+        {links.map((l) => (
+          <li key={l.href}>
+            <Link href={l.href} className="inline-flex min-h-9 items-center text-[15px] text-[#c5d4f7] underline-offset-4 hover:text-white hover:underline">{l.label}</Link>
           </li>
         ))}
       </ul>
-
-      {/* Desktop/tablet: tabel */}
-      <div className="hidden overflow-x-auto md:block">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b bg-[var(--lp-pale)] text-left">
-              <th className={th}>Model</th>
-              <th className={th}>Provider</th>
-              <th className={th}>{isEn ? "Context" : "Konteks"}</th>
-              {rates.map(({ label, key }) => (
-                <th key={key} className={`${th} text-right whitespace-nowrap`}>
-                  {label}
-                  <span className="block text-xs font-normal text-muted-foreground">{perM}</span>
-                </th>
-              ))}
-              <th className={`${th} text-right`}>Status</th>
-            </tr>
-          </thead>
-          <tbody className="[&_td]:px-2 [&_td]:py-4 lg:[&_td]:px-5">
-            {models.map((m) => (
-              <tr key={m.id} className="border-b transition-colors hover:bg-[var(--lp-pale)]">
-                <td className="[overflow-wrap:anywhere]">
-                  <Link
-                    href={`/models/${encodeURIComponent(m.modelId)}`}
-                    className={modelName}
-                  >
-                    {m.name}
-                  </Link>
-                  {m.name !== m.modelId && (
-                    <code className="mt-0.5 block text-xs text-muted-foreground">{m.modelId}</code>
-                  )}
-                </td>
-                <td className="text-muted-foreground">{m.provider}</td>
-                <td className="text-muted-foreground tabular-nums">{m.contextWindow || "—"}</td>
-                {rates.map(({ key }) => (
-                  <td key={key} className="text-right whitespace-nowrap">
-                    <div className={price}>Rp{nf(m[key])}</div>
-                    <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">{toks(m[key])} TOKS</div>
-                  </td>
-                ))}
-                <td className="text-right">
-                  <ModelStatus maintenance={m.maintenanceMode} tc={tc} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="bg-[var(--lp-pale)] px-4 py-3.5 text-[12px] leading-relaxed text-muted-foreground sm:px-5">
-        {t("pricingTableNote")}
-      </div>
     </div>
   );
 }

@@ -7,12 +7,12 @@
 
 const GREEN = "#19e76e";
 
-export function BrandMark({ className }: { className?: string }) {
+export function BrandMark({ className, accent = GREEN }: { className?: string; accent?: string }) {
   return (
     <svg viewBox="0 0 22 20" className={className} aria-hidden="true">
       <rect x="0" y="0" width="22" height="4" fill="currentColor" />
       <rect x="0" y="8" width="13" height="4" fill="currentColor" />
-      <rect x="16" y="8" width="6" height="4" fill={GREEN} />
+      <rect x="16" y="8" width="6" height="4" fill={accent} />
       <rect x="0" y="16" width="22" height="4" fill="currentColor" />
     </svg>
   );
