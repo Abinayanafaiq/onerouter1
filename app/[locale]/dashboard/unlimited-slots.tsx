@@ -1,60 +1,73 @@
-import { getLocale, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
+import { brandGroupsOf, PackageBrandIcon } from "@/app/components/package-brand-icon";
 import { totalSlots, type UnlimitedOffer } from "@/app/lib/unlimited-offers";
 
 const MAX_ROWS = 3;
+
+/** Logo model berwarna putih supaya terbaca di baris gelap. */
+function OfferIcon({ models }: { models: string[] }) {
+  const [brand] = brandGroupsOf(models);
+  if (!brand) return null;
+  if (brand === "deepseek") {
+    return <img src="/logos/deepseek-harness.svg" alt="" width="32" height="32" className="size-8 shrink-0" />;
+  }
+  return <PackageBrandIcon group={brand} className="size-8 shrink-0 brightness-0 invert" />;
+}
 
 /** Banner Overview: slot Unlimited yang bisa langsung dibeli. */
 export async function UnlimitedSlots({ offers }: { offers: UnlimitedOffer[] }) {
   if (!offers.length) return null;
   const t = await getTranslations("UnlimitedSlots");
   const plan = await getTranslations("BuyPlan");
-  const locale = await getLocale();
-  const total = totalSlots(offers);
 
   return (
     <section aria-labelledby="unlimited-slots" className="@container animate-fade-up">
-      <div className="grid overflow-hidden rounded-2xl border border-white/10 bg-[#1a1a1e] text-zinc-100 tabular-nums @min-[740px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <div className="flex min-h-[208px] flex-col items-start bg-[url('/package-sunset.webp')] bg-[length:auto_138%] bg-[position:66%_0] p-5 text-[#2b1420] @min-[740px]:min-h-[264px] @min-[740px]:p-7">
-          <h2 id="unlimited-slots" className="max-w-[13ch] text-[28px] leading-[1.08] font-semibold tracking-[-0.045em] text-balance @min-[740px]:text-[34px]">
-            {t("title", { count: total })}
+      <div className="overflow-hidden rounded-[20px] border border-white/10 bg-[#21161f] text-zinc-50 tabular-nums">
+        {/* Makin sempit layarnya, makin tinggi gambarnya, supaya teks tetap berada di area langit. */}
+        <div className="h-[calc(366px-11cqw)] bg-[url('/package-sunset.webp')] bg-cover bg-[position:28%_62%] px-5 py-6 text-[#2b1420] @min-[740px]:px-7">
+          <h2 id="unlimited-slots" className="max-w-[460px] text-[34px] leading-[1.04] font-semibold tracking-[-0.05em] text-balance @min-[740px]:text-[38px]">
+            {t("title", { count: totalSlots(offers) })}
           </h2>
-          <p className="mt-2.5 max-w-[31ch] text-sm leading-snug font-medium">{t("body")}</p>
+          <p className="mt-2.5 max-w-[290px] text-[15px] leading-[1.4] font-medium">{t("body")}</p>
         </div>
-        <div className="flex min-w-0 flex-col justify-center p-2 @min-[740px]:p-4">
-          <ul className="divide-y divide-white/10">
-            {offers.slice(0, MAX_ROWS).map(offer => (
-              <li key={offer.id}>
+        <ul className="divide-y divide-white/10">
+          {offers.slice(0, MAX_ROWS).map(offer => {
+            const title = offer.title ?? plan("modelCount", { count: offer.models.length });
+            return (
+              <li key={offer.id} className="flex flex-wrap items-center gap-x-5 gap-y-3.5 px-5 py-[18px] @min-[740px]:gap-x-7 @min-[740px]:pl-7">
+                <div className="flex min-w-0 flex-[1_1_260px] items-center gap-3.5">
+                  <OfferIcon models={offer.models} />
+                  <div className="min-w-0">
+                    <h3 className="text-base leading-snug font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">{title}</h3>
+                    <p className="mt-0.5 text-[13px] text-[#c9b6bd]">
+                      {t("concurrent", { count: offer.limit })} · {offer.days === 1 ? plan("oneDay") : plan("days", { days: offer.days })}
+                    </p>
+                  </div>
+                </div>
+                <div className="shrink-0 @min-[740px]:w-[142px]">
+                  <p className="text-2xl leading-[1.1] font-semibold tracking-[-0.05em]">Rp{offer.price.toLocaleString("id-ID")}</p>
+                  <p className="mt-1 text-[13px] font-medium text-[#ffb17d]">{plan("stock", { stock: offer.available })}</p>
+                </div>
                 <Link
                   href={"/checkout/" + offer.id}
-                  className="group flex items-center gap-3 rounded-xl px-3 py-3.5 transition-colors hover:bg-white/[0.05] focus-visible:outline-2 focus-visible:outline-[#ffb17d]"
+                  aria-label={`${plan("buy")}: ${title}`}
+                  className="ml-auto flex min-h-12 max-w-[168px] flex-[1_1_120px] items-center justify-center rounded-xl bg-[#ffb17d] px-4 text-[15px] font-semibold text-[#281709] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffb17d]"
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-semibold tracking-tight [overflow-wrap:anywhere]">
-                      {offer.title ?? plan("modelCount", { count: offer.models.length })}
-                    </span>
-                    <span className="mt-0.5 block text-xs leading-relaxed text-zinc-400">
-                      {t("concurrent", { count: offer.limit })} · {offer.days === 1 ? plan("oneDay") : plan("days", { days: offer.days })}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="block text-base font-semibold tracking-[-0.035em]">Rp{offer.price.toLocaleString("id-ID")}</span>
-                    <span className="mt-0.5 block text-xs font-medium text-[#ffb17d]">{plan("stock", { stock: offer.available })}</span>
-                  </span>
-                  <svg viewBox="0 0 24 24" fill="none" aria-hidden className="size-4 shrink-0 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-white">
-                    <path d="m9 6 6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
+                  {plan("buy")}
                 </Link>
               </li>
-            ))}
-          </ul>
+            );
+          })}
+        </ul>
+        {offers.length > 1 && (
           <Link
             href="/dashboard/beli-plan"
-            className="mx-3 mt-2 mb-3 flex min-h-11 items-center justify-center rounded-[10px] bg-[#ffb17d] px-4 text-sm font-semibold text-[#281709] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffb17d]"
+            className="flex min-h-12 items-center justify-center border-t border-white/10 px-5 text-sm font-medium text-[#ffb17d] transition-colors hover:bg-white/[0.05] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[#ffb17d]"
           >
             {t("all")}
           </Link>
-        </div>
+        )}
       </div>
     </section>
   );
