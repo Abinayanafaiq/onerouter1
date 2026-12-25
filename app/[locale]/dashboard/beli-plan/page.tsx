@@ -10,6 +10,8 @@ import { brandGroupsOf, PackageBrandIcon } from "@/app/components/package-brand-
 import { packageModelTitle } from "../beli-paket/package-options";
 import { PlanPicker } from "./plan-picker";
 import { groupPlans } from "./plan-options";
+import { ShowUsage } from "./show-usage";
+import { canShowUsage, usageHours } from "./usage-card";
 import { CopyButton, Icon } from "@/app/components/model-controls";
 import { PackageKey } from "../packages/package-controls";
 
@@ -39,9 +41,9 @@ export default async function BuyPlanPage() {
       where: { userId, billingMode: UNLIMITED, deletedAt: null },
       orderBy: { createdAt: "desc" },
       select: {
-        id: true, key: true, last4: true, name: true, expiresAt: true, tokenUsed: true,
+        id: true, key: true, last4: true, name: true, createdAt: true, expiresAt: true, tokenUsed: true,
         allowedModels: true, enabled: true, isActive: true, deletedAt: true,
-        orders: { where: { status: "APPROVED" }, take: 1, select: { packageId: true } },
+        orders: { where: { status: "APPROVED" }, take: 1, select: { packageId: true, amount: true } },
       },
     }),
     prisma.order.findMany({
@@ -66,6 +68,18 @@ export default async function BuyPlanPage() {
   const base = API_BASE_URL + "/package";
   const date = (v: Date) => v.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }) + " WIB";
   const rupiah = (v: number) => "Rp" + v.toLocaleString("id-ID");
+  // Kartu pamer memakai data yang sudah dibaca di atas, tanpa query tambahan.
+  const showUsage = (k: typeof keys[number], compact = false) => {
+    const tokens = Number(k.tokenUsed);
+    const price = k.orders[0]?.amount ?? 0;
+    if (!canShowUsage(tokens, price)) return null;
+    const [first] = k.allowedModels;
+    const known = first && names.get(first)?.trim();
+    const model = k.allowedModels.length !== 1 ? t("modelCount", { count: k.allowedModels.length })
+      : known && known !== first ? known : packageModelTitle(first.replace(/:unli$/i, ""));
+    const end = k.expiresAt && k.expiresAt < now ? k.expiresAt : now;
+    return <ShowUsage key={tokens} tokens={tokens} price={price} hours={usageHours(k.createdAt, end)} model={model} compact={compact} />;
+  };
   const status = { APPROVED: t("approved"), CANCELLED: t("failed"), REJECTED: t("rejected"), PENDING: t("pending") };
   return (
     <div className="mx-auto max-w-[1088px] space-y-8 pb-8 text-zinc-100 tabular-nums [--accent:#ffb380]">
@@ -89,6 +103,7 @@ export default async function BuyPlanPage() {
                   <div>
                     <p className="text-xs text-zinc-400">{t("used")}</p>
                     <p className="mt-1 text-2xl font-semibold tracking-tight">{k.tokenUsed.toLocaleString(locale)}</p>
+                    <div className="mt-3 empty:hidden">{showUsage(k)}</div>
                   </div>
                   <div>
                     <p className="text-xs text-zinc-400">{t("until")}</p>
@@ -168,9 +183,9 @@ export default async function BuyPlanPage() {
       {!!inactive.length && (
         <details>
           <summary className="cursor-pointer text-sm font-medium">{t("inactive")} ({inactive.length})</summary>
-          {inactive.map(k => <div className="flex flex-wrap justify-between gap-2 border-b border-white/10 py-3 text-sm text-zinc-300" key={k.id}>
+          {inactive.map(k => <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-white/10 py-3 text-sm text-zinc-300" key={k.id}>
             <span className="break-all">{k.name} · {k.expiresAt && k.expiresAt <= now ? t("expired") : t("paused")}</span>
-            <span>{t("used")} · {k.tokenUsed.toLocaleString(locale)}</span>
+            <span className="flex flex-wrap items-center gap-x-3">{t("used")} · {k.tokenUsed.toLocaleString(locale)}{showUsage(k, true)}</span>
           </div>)}
         </details>
       )}
