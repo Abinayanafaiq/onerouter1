@@ -12,6 +12,7 @@ import { getUnlimitedOffersFor } from "@/app/lib/unlimited-offers";
 import { PackageBrandIcon, brandGroupOf } from "@/app/components/package-brand-icon";
 import { LandingHeader } from "@/app/components/landing/landing-header";
 import { CodeTabs } from "@/app/components/landing/code-tabs";
+import { TokenStream } from "@/app/components/landing/token-stream";
 import { PackagePricing, type LandingPackage } from "@/app/components/landing/package-pricing";
 import { MobilePackageCta } from "@/app/components/landing/mobile-package-cta";
 import { BrandMark } from "@/app/components/landing/brand-logo";
@@ -215,8 +216,8 @@ export default async function Home({
         <section className="relative isolate overflow-hidden bg-[#c9defb]">
           <img src="/auth-panorama.webp" alt="" width="1051" height="1184" fetchPriority="high"
             className="absolute top-0 left-0 -z-10 h-[124%] w-full max-w-none object-cover object-[50%_36%]" />
-          <div className="mx-auto min-h-[clamp(620px,60vw,960px)] max-w-[980px] px-5 pt-[clamp(108px,10.5vw,150px)] pb-10 text-center">
-            <h1 className="text-[clamp(41px,8.6vw,110px)] leading-[0.94] font-semibold tracking-[-0.068em]">
+          <div className="mx-auto min-h-[clamp(620px,60vw,960px)] max-w-[980px] px-5 pt-[clamp(108px,10.5vw,150px)] pb-[clamp(56px,6vw,84px)] text-center">
+            <h1 className="text-[clamp(41px,7vw,90px)] leading-[0.94] font-semibold tracking-[-0.068em]">
               {headline[0]}<br />{headline[1]}
             </h1>
             <p className="mx-auto mt-5 max-w-[560px] text-[19px] leading-[1.4] font-medium">
@@ -237,6 +238,15 @@ export default async function Home({
               )}
               <a href="#payg" className={secondary}>{offer ? (isEn ? "Pay per token" : "Bayar per token") : isEn ? "See prices" : "Lihat harga"}</a>
             </div>
+            {active[0] && (
+              <TokenStream
+                isEn={isEn}
+                modelName={modelDisplayName(active[0])}
+                cachePrice={active[0].cachedInputPricePerMillion}
+                inputPrice={active[0].inputPricePerMillion}
+                outputPrice={active[0].outputPricePerMillion}
+              />
+            )}
           </div>
         </section>
 
