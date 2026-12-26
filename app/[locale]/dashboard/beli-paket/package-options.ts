@@ -1,48 +1,50 @@
 import type { PackageDef } from "@/app/lib/packages";
 
-export function packageOptions(packages: PackageDef[]) {
+/**
+ * Satu entri per model (atau kombinasi model), berisi semua pilihan kuotanya
+ * dari yang termurah. Masa aktif boleh berbeda antar pilihan.
+ */
+export function packageModels(packages: PackageDef[]) {
   const groups = new Map<string, PackageDef[]>();
   for (const pkg of packages) {
-    const key = JSON.stringify([[...pkg.allowedModels].sort(), pkg.durationDays]);
-    const options = groups.get(key) ?? [];
-    options.push(pkg);
-    groups.set(key, options);
+    const key = JSON.stringify([...pkg.allowedModels].sort());
+    groups.set(key, [...(groups.get(key) ?? []), pkg]);
   }
-  return [...groups.values()].map((options) => {
-    options.sort((a, b) => a.price - b.price);
-    const first = options[0];
-    const lowest = options.length > 1 && first.price < options[1].price;
-    // enrich() lists quota, duration, then the model restriction when present.
-    // Keep legacy benefits and limits distinct when comparing rates.
-    const baselines = new Map<string, PackageDef>();
-    return options.map((pkg) => {
-      const features = pkg.features.slice(pkg.allowedModels.length ? 3 : 2);
-      const terms = JSON.stringify([pkg.isPromo, features]);
-      const base = baselines.get(terms);
-      if (!base && pkg.tokenQuota > 0n) baselines.set(terms, pkg);
-
-      return {
+  return [...groups].map(([key, items]) => {
+    const sorted = items.sort((a, b) => a.price - b.price || Number(a.tokenQuota - b.tokenQuota));
+    const rated = sorted.filter((pkg) => pkg.price > 0 && pkg.tokenQuota > 0n);
+    return {
+      key,
+      allowedModels: sorted[0].allowedModels,
+      options: sorted.map((pkg) => ({
         pkg,
-        features,
-        lowestPrice: lowest && pkg === first,
         perMillion: pkg.tokenQuota > 0n ? pkg.price * 1_000_000 / Number(pkg.tokenQuota) : null,
-        savings: base ? savingsPercent(base, pkg) : 0,
-      };
-    });
+        // Hanya satu pemenang mutlak yang diberi label, dibandingkan tanpa pembulatan.
+        lowestUnit: rated.length > 1 && rated.includes(pkg) && rated.every((other) => other === pkg
+          || BigInt(pkg.price) * other.tokenQuota < BigInt(other.price) * pkg.tokenQuota),
+      })),
+    };
   });
-}
-
-// Compare exact unit costs against the least expensive equivalent package.
-// Round down so the displayed saving never exceeds the actual reduction.
-function savingsPercent(base: PackageDef, pkg: PackageDef) {
-  if (base.price <= 0 || pkg.price <= 0 || pkg.tokenQuota <= 0n) return 0;
-  const reference = BigInt(base.price) * pkg.tokenQuota;
-  const difference = reference - BigInt(pkg.price) * base.tokenQuota;
-  return difference > 0n ? Number(difference * 100n / reference) : 0;
 }
 
 export function packageModelTitle(id: string) {
   const match = id.match(/^deepseek-v([\d.]+)-flash(?:-(\d+))?(-uncensored)?$/i);
   if (match) return [`DeepSeek V${match[1]} Flash`, match[2]].filter(Boolean).join(" ");
   return id;
+}
+
+const words: Record<string, string> = {
+  deepseek: "DeepSeek", glm: "GLM", kimi: "Kimi", gemini: "Gemini", claude: "Claude", minimax: "MiniMax", "9inf": "9inf",
+};
+
+/** "claude-sonnet-5-5" menjadi "Claude Sonnet 5.5". ID yang tidak dikenali tampil apa adanya. */
+export function modelName(id: string) {
+  const slug = id.slice(id.lastIndexOf("/") + 1);
+  if (!/^(9inf-)?(deepseek|glm|kimi|gemini|claude|minimax|qwen)/i.test(slug) || slug.includes(":")) return id;
+  return slug
+    .replace(/-(\d)-(\d)(?=-|$)/g, "-$1.$2")
+    .split("-")
+    .map((word) => words[word.toLowerCase()]
+      ?? (/^\d+[a-z]+$/i.test(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)))
+    .join(" ");
 }
