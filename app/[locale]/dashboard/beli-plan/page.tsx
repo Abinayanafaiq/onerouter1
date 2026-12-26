@@ -11,9 +11,10 @@ import { packageModelTitle } from "../beli-paket/package-options";
 import { PlanPicker } from "./plan-picker";
 import { groupPlans } from "./plan-options";
 import { ShowUsage } from "./show-usage";
-import { canShowUsage, usageHours } from "./usage-card";
+import { usageHours, usageTarget } from "./usage-card";
+import { PlanSetup } from "./plan-setup";
+import { PlanTime } from "./plan-time";
 import { CopyButton, Icon } from "@/app/components/model-controls";
-import { PackageKey } from "../packages/package-controls";
 
 export const dynamic = "force-dynamic";
 
@@ -68,17 +69,38 @@ export default async function BuyPlanPage() {
   const base = API_BASE_URL + "/package";
   const date = (v: Date) => v.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }) + " WIB";
   const rupiah = (v: number) => "Rp" + v.toLocaleString("id-ID");
+  const modelTitle = (modelIds: string[]) => {
+    const [first] = modelIds;
+    if (modelIds.length !== 1) return t("modelCount", { count: modelIds.length });
+    const name = names.get(first)?.trim();
+    return name && name !== first ? name : packageModelTitle(first.replace(/:unli$/i, ""));
+  };
   // Kartu pamer memakai data yang sudah dibaca di atas, tanpa query tambahan.
   const showUsage = (k: typeof keys[number], compact = false) => {
     const tokens = Number(k.tokenUsed);
     const price = k.orders[0]?.amount ?? 0;
-    if (!canShowUsage(tokens, price)) return null;
-    const [first] = k.allowedModels;
-    const known = first && names.get(first)?.trim();
-    const model = k.allowedModels.length !== 1 ? t("modelCount", { count: k.allowedModels.length })
-      : known && known !== first ? known : packageModelTitle(first.replace(/:unli$/i, ""));
+    if (tokens < usageTarget(price)) return null;
     const end = k.expiresAt && k.expiresAt < now ? k.expiresAt : now;
-    return <ShowUsage key={tokens} tokens={tokens} price={price} hours={usageHours(k.createdAt, end)} model={model} compact={compact} />;
+    return <ShowUsage key={tokens} tokens={tokens} price={price} hours={usageHours(k.createdAt, end)} model={modelTitle(k.allowedModels)} compact={compact} />;
+  };
+  const lockedUsage = (k: typeof keys[number]) => {
+    const target = usageTarget(k.orders[0]?.amount ?? 0);
+    const percent = Math.min(100, (Number(k.tokenUsed) / target) * 100);
+    const tokens = t("cardMillion", { value: (target / 1_000_000).toLocaleString(locale, { maximumFractionDigits: 1 }) });
+    return (
+      <div className="flex min-w-0 flex-[1_1_210px] items-center gap-3 text-zinc-300">
+        <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />
+        </svg>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] leading-snug">{t("showLocked", { tokens })}</p>
+          <div role="meter" aria-label={t("showLocked", { tokens })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(percent)}
+            className="mt-1.5 h-1 overflow-hidden rounded-full bg-[#303037]">
+            <div className="h-full min-w-1 rounded-full bg-[#ffb380]" style={{ width: `${percent}%` }} />
+          </div>
+        </div>
+      </div>
+    );
   };
   const status = { APPROVED: t("approved"), CANCELLED: t("failed"), REJECTED: t("rejected"), PENDING: t("pending") };
   return (
@@ -94,36 +116,29 @@ export default async function BuyPlanPage() {
           {active.map(k => {
             const limit = limits.get(k.orders[0]?.packageId);
             return (
-              <article key={k.id} className="overflow-hidden rounded-2xl bg-[#19191c] ring-1 ring-white/10">
-                <div className="flex flex-wrap items-center justify-between gap-3 bg-[url('/package-dawn.webp')] bg-cover bg-[center_32%] p-5 text-[#101d39]">
-                  <h3 className="max-w-full rounded-lg bg-white/85 px-3 py-1 text-lg font-semibold tracking-tight [overflow-wrap:anywhere]">{k.name}</h3>
-                  <span className="rounded-full bg-white/90 px-3 py-1 text-xs font-semibold">{limit ? t("limit", { limit }) : t("unavailable")}</span>
-                </div>
-                <div className="grid items-center gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
-                  <div>
-                    <p className="text-xs text-zinc-400">{t("used")}</p>
-                    <p className="mt-1 text-2xl font-semibold tracking-tight">{k.tokenUsed.toLocaleString(locale)}</p>
-                    <div className="mt-3 empty:hidden">{showUsage(k)}</div>
+              <div key={k.id} className="@container">
+                <article className="grid overflow-hidden rounded-[20px] bg-[#151518] ring-1 ring-white/10 @min-[760px]:grid-cols-2">
+                  <div className="@container flex min-w-0 flex-col justify-between gap-7 p-5 @min-[760px]:p-8">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                      <h3 className="text-lg leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] @min-[420px]:text-[21px]">{modelTitle(k.allowedModels)}</h3>
+                      <p className="flex items-center gap-2 text-sm text-zinc-300">
+                        <span className="size-2 shrink-0 rounded-full bg-[#3ecf8e]" aria-hidden />{limit ? t("limit", { limit }) : t("unavailable")}
+                      </p>
+                    </div>
+                    {k.expiresAt && <PlanTime start={k.createdAt.getTime()} end={k.expiresAt.getTime()} serverNow={now.getTime()} until={date(k.expiresAt)} />}
+                    <div className="flex flex-wrap items-center gap-x-9 gap-y-4">
+                      <div>
+                        <p className="text-2xl leading-tight font-semibold tracking-[-0.035em]">{k.tokenUsed.toLocaleString(locale)}</p>
+                        <p className="mt-1 text-[13px] text-zinc-400">{t("usedShort")}</p>
+                      </div>
+                      {showUsage(k) ?? lockedUsage(k)}
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs text-zinc-400">{t("until")}</p>
-                    <p className="mt-1 text-sm font-medium">{k.expiresAt && date(k.expiresAt)}</p>
-                  </div>
-                  {k.key && <PackageKey secret={k.key} masked={"sk_••••••" + (k.last4 || k.key.slice(-4))} />}
-                  <div className="flex flex-wrap gap-x-5 border-t border-white/10 pt-2 sm:col-span-2 lg:col-span-3">
-                    {k.allowedModels.map(m => <div className="flex min-w-0 items-center gap-2" key={m}>
-                      <code className="text-xs break-all">{m}</code>
-                      <CopyButton value={m} label={copy("copyModel")} />
-                    </div>)}
-                  </div>
-                </div>
-              </article>
+                  <PlanSetup base={base} secret={k.key} masked={"sk_••••••" + (k.last4 || k.key?.slice(-4) || "••••")} models={k.allowedModels} />
+                </article>
+              </div>
             );
           })}
-          <div className="flex flex-wrap items-center gap-x-3 text-sm text-zinc-400">
-            <span>Base URL</span><code className="text-xs break-all text-white">{base}</code>
-            <CopyButton value={base} label={copy("copyUrl")} />
-          </div>
           <p className="text-xs leading-relaxed text-zinc-400">{t("usageNote")} {t("rule")}</p>
         </section>
       )}

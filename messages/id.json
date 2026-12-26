@@ -429,7 +429,20 @@
     "cardBillion": "{value} miliar",
     "cardRate": "{price} per 1 juta token",
     "cardCaption": "{tokens} token dalam {period}, bayar {price}.",
-    "cardCaptionFree": "{tokens} token dalam {period}."
+    "cardCaptionFree": "{tokens} token dalam {period}.",
+    "leftDays": "{days} hari {hours} jam",
+    "leftHours": "{hours} jam {minutes} menit",
+    "leftMinutes": "{minutes} menit",
+    "leftUntil": "tersisa, sampai {date}",
+    "elapsed": "Masa aktif yang sudah berjalan",
+    "usedShort": "token terpakai",
+    "showLocked": "Kartu pamer terbuka di {tokens} token",
+    "setupTitle": "Pasang di aplikasimu",
+    "setupHint": "Isi data ini di OpenCode, Zed, atau OpenAI SDK.",
+    "setupCopyThree": "Salin ketiganya",
+    "setupCopyAll": "Salin semua",
+    "setupCopied": "Tersalin",
+    "setupFailed": "Gagal menyalin"
   },
   "UnlimitedSlots": {
     "title": "{count} slot Unlimited tersedia",

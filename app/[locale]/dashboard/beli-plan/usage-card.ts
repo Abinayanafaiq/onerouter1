@@ -15,11 +15,11 @@ const MIN_TOKENS = 15 * TOKENS_PER_MILLION;
 const MAX_RATE = 1_000;
 
 /**
- * Kartu baru ditawarkan setelah pemakaiannya layak dipamerkan: minimal 15 juta
- * token dan tidak lebih mahal dari Rp1.000 per 1 juta token.
+ * Jumlah token yang membuka kartu: minimal 15 juta, dan cukup banyak sehingga
+ * jatuhnya tidak lebih mahal dari Rp1.000 per 1 juta token.
  */
-export function canShowUsage(tokens: number, price: number) {
-  return tokens >= MIN_TOKENS && price / (tokens / TOKENS_PER_MILLION) <= MAX_RATE;
+export function usageTarget(price: number) {
+  return Math.max(MIN_TOKENS, (price / MAX_RATE) * TOKENS_PER_MILLION);
 }
 
 /** Lama pemakaian dalam jam, dibulatkan ke atas dengan toleransi 6 menit. */

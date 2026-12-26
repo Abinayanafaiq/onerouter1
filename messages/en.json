@@ -429,7 +429,20 @@
     "cardBillion": "{value} billion",
     "cardRate": "{price} per 1 million tokens",
     "cardCaption": "{tokens} tokens in {period} for {price}.",
-    "cardCaptionFree": "{tokens} tokens in {period}."
+    "cardCaptionFree": "{tokens} tokens in {period}.",
+    "leftDays": "{days, plural, one {# day} other {# days}} {hours} h",
+    "leftHours": "{hours} h {minutes} min",
+    "leftMinutes": "{minutes} min",
+    "leftUntil": "left, until {date}",
+    "elapsed": "Active time already used",
+    "usedShort": "tokens used",
+    "showLocked": "Usage card unlocks at {tokens} tokens",
+    "setupTitle": "Set up your app",
+    "setupHint": "Enter these in OpenCode, Zed, or the OpenAI SDK.",
+    "setupCopyThree": "Copy all three",
+    "setupCopyAll": "Copy all",
+    "setupCopied": "Copied",
+    "setupFailed": "Copy failed"
   },
   "UnlimitedSlots": {
     "title": "{count, plural, one {# Unlimited slot} other {# Unlimited slots}} available",
