@@ -57,6 +57,63 @@ function ModelList({ models, current, onPick }: {
   );
 }
 
+function PackageDetails({ model, option }: { model: PackageModelGroup; option: PackageChoice }) {
+  const t = useTranslations("BuyPackage");
+  return (
+    <>
+      {option.name && <p className="font-medium [overflow-wrap:anywhere]">{option.name}</p>}
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 [&_dd]:text-right [&_dd]:font-medium [&_dt]:text-[#adadb5]">
+        <dt>{t("activePeriod")}</dt><dd>{option.period}</dd>
+        {option.unitPrice && <><dt>{t("unitLabel")}</dt><dd>{option.unitPrice}</dd></>}
+        <dt>{t("stock")}</dt><dd className={option.stock <= 5 ? "text-amber-200" : undefined}>{option.stockLabel}</dd>
+        {model.modelIds.length > 0 && (
+          <><dt>{t("modelId")}</dt><dd className="font-mono text-xs leading-5 [overflow-wrap:anywhere]">{model.modelIds.join(", ")}</dd></>
+        )}
+      </dl>
+      {option.features.length > 0 && (
+        <ul className="space-y-1 text-[13px] text-[#c5c5cd]">
+          {option.features.map((feature) => <li key={feature}>{feature}</li>)}
+        </ul>
+      )}
+      {option.promo && <p className="text-xs leading-relaxed text-rose-200">{t("promoNoRenew")}</p>}
+    </>
+  );
+}
+
+/** Kategori yang isinya hanya satu paket: tidak ada yang dipilih, jadi tanpa kolom Model dan Kuota. */
+function SinglePackage({ model, option, buyLink }: {
+  model: PackageModelGroup;
+  option: PackageChoice;
+  buyLink: ReactNode;
+}) {
+  const t = useTranslations("BuyPackage");
+  return (
+    <section
+      aria-label={t("summary")}
+      className="grid overflow-hidden rounded-[18px] bg-[#1f1e20] ring-1 ring-white/10 @min-[860px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] @min-[860px]:rounded-[20px]"
+    >
+      <div className="flex min-h-[268px] min-w-0 flex-col justify-between gap-8 bg-[#ffcfac] bg-[url('/package-sunset.webp')] bg-cover bg-center px-5 py-4.5 @min-[860px]:min-h-[430px] @min-[860px]:px-9 @min-[860px]:py-8">
+        <p className="max-w-[5.6em] text-[66px] leading-[0.94] font-bold tracking-[-0.065em] text-[#3c1e16] [overflow-wrap:anywhere] @min-[860px]:text-[92px]">{option.quota}</p>
+        <div className="text-white">
+          <p className="text-base leading-snug font-semibold tracking-[-0.03em] [overflow-wrap:anywhere] @min-[860px]:text-xl">{model.title}</p>
+          <p className="text-[13px] @min-[860px]:text-sm">{t("quotaHint")}</p>
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-col gap-5 p-5 text-sm @min-[860px]:p-8">
+        <div className="hidden space-y-5 @min-[860px]:block">
+          <div>
+            <p className="text-[56px] leading-none font-semibold tracking-[-0.06em]">{option.price}</p>
+            {option.toks && <p className="mt-2 text-[15px] text-[#b6b6bf]">{option.toks}</p>}
+          </div>
+          {buyLink}
+        </div>
+        <PackageDetails model={model} option={option} />
+        <p className="mt-auto text-[13px] text-[#adadb5]">{t("balanceNote")}</p>
+      </div>
+    </section>
+  );
+}
+
 export default function PackagePicker({ categories }: { categories: Category[] }) {
   const t = useTranslations("BuyPackage");
   const group = useId();
@@ -74,7 +131,11 @@ export default function PackagePicker({ categories }: { categories: Category[] }
     sheet.current?.close();
   };
   const buyLabel = `${t("buy")}: ${model.title}, ${selected.quota}, ${selected.price}`;
+  const oneModel = category.models.length === 1;
   const buyClass = "flex min-h-12 items-center justify-center rounded-[10px] bg-[#ffb380] px-5 text-[15px] font-semibold text-[#241307] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+  const buyLink = (
+    <Link href={`/checkout/${selected.id}`} aria-label={buyLabel} className={buyClass}>{t("buy")}</Link>
+  );
 
   return (
     <div className="@container">
@@ -96,93 +157,85 @@ export default function PackagePicker({ categories }: { categories: Category[] }
         </div>
       )}
 
-      <div className="grid gap-5 @min-[860px]:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1.2fr)] @min-[860px]:gap-0 @min-[860px]:overflow-hidden @min-[860px]:rounded-[20px] @min-[860px]:bg-[#18181b] @min-[860px]:ring-1 @min-[860px]:ring-white/10">
-        <section aria-label={t("modelHeading")} className="min-w-0 @min-[860px]:bg-[#131315] @min-[860px]:px-3.5 @min-[860px]:py-5">
-          <h2 className="mx-2.5 mb-3 hidden text-[17px] font-semibold tracking-[-0.03em] @min-[860px]:block">{t("modelHeading")}</h2>
-          <div className="hidden max-h-[480px] overflow-y-auto @min-[860px]:block">
-            <ModelList models={category.models} current={model.key} onPick={pickModel} />
-          </div>
-          <button
-            type="button" aria-haspopup="dialog" disabled={category.models.length < 2}
-            onClick={() => sheet.current?.showModal()}
-            className="flex min-h-[62px] w-full items-center gap-3 rounded-[14px] bg-[#18181b] px-3.5 ring-1 ring-inset ring-[#39393f] py-2.5 text-left enabled:cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb380] @min-[860px]:hidden"
-          >
-            {model.brand && <PackageBrandIcon group={model.brand} className="size-6 shrink-0" />}
-            <span className="min-w-0 flex-1">
-              <span className="block text-base leading-snug font-semibold [overflow-wrap:anywhere]">{model.title}</span>
-              <span className="block text-[13px] text-[#a8a8b2]">{t("modelCount", { count: category.models.length })}</span>
-            </span>
-            {category.models.length > 1 && (
-              <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            )}
-          </button>
-        </section>
-
-        <fieldset className="min-w-0 @min-[860px]:px-6 @min-[860px]:py-5">
-          <legend className="float-left mb-3 text-[17px] font-semibold tracking-[-0.03em]">{t("quotaHeading")}</legend>
-          <p className="mb-3 pt-0.5 text-right text-[13px] text-[#a8a8b2]">{t("quotaHint")}</p>
-          <div className="clear-both grid grid-cols-2 gap-2 @min-[560px]:grid-cols-3 @min-[860px]:grid-cols-1">
-            {model.options.map((option) => {
-              const checked = option.id === selected.id;
-              return (
-                <label
-                  key={option.id}
-                  className={`grid min-w-0 cursor-pointer content-start rounded-xl px-3.5 py-2.5 ring-1 ring-inset transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#ffb17d] @min-[860px]:min-h-[68px] @min-[860px]:grid-cols-[16px_minmax(0,1fr)_auto] @min-[860px]:content-center @min-[860px]:gap-x-3.5 @min-[860px]:px-4 ${checked
-                    ? "bg-[#2d231f] ring-[#ffb17d]" : "bg-[#171719] ring-[#39393f] hover:ring-zinc-500"}`}
-                >
-                  <input type="radio" name={group} value={option.id} checked={checked} className="sr-only"
-                    onChange={() => setChoice({ category: category.key, model: model.key, option: option.id })} />
-                  <span aria-hidden className={`hidden size-4 rounded-full @min-[860px]:row-span-2 @min-[860px]:block @min-[860px]:self-center ${checked
-                    ? "ring-[5px] ring-inset ring-[#ffb17d]" : "ring-1 ring-inset ring-[#8b8b95]"}`} />
-                  <span className="text-base leading-snug font-semibold [overflow-wrap:anywhere]">{option.quota}</span>
-                  <span className="text-sm text-[#d4d4da] @min-[860px]:row-span-2 @min-[860px]:self-center @min-[860px]:text-base @min-[860px]:font-semibold @min-[860px]:text-[#f7f7f8]">{option.price}</span>
-                  <span className="flex flex-wrap gap-x-2.5 text-xs leading-relaxed text-[#a8a8b2] @min-[860px]:col-start-2 @min-[860px]:text-[13px]">
-                    <span className="whitespace-nowrap">{option.period}</span>
-                    {option.unit && <span className="hidden whitespace-nowrap @min-[860px]:inline">{option.unit}</span>}
-                    {option.lowestUnit && <span className="font-semibold text-[#62debc]">{t("lowestUnit")}</span>}
-                    {option.promo && <span className="font-semibold text-rose-300">{t("promoTag")}</span>}
-                    {option.stock <= 5 && <span className="font-semibold text-amber-200">{option.stockLeft}</span>}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-
-        <section aria-label={t("summary")} className="flex min-w-0 flex-col overflow-hidden rounded-[14px] bg-[#1f1e20] @min-[860px]:rounded-none">
-          <div className="min-h-[112px] bg-[#ffcfac] bg-[url('/package-sunset.webp')] bg-cover bg-center px-4 py-3.5 text-[#3c1e16] @min-[860px]:min-h-[176px] @min-[860px]:px-6 @min-[860px]:py-5">
-            <p className="text-2xl leading-tight font-bold tracking-[-0.05em] [overflow-wrap:anywhere] @min-[860px]:text-[32px]">{selected.quota}</p>
-            <p className="mt-1 hidden text-sm font-semibold [overflow-wrap:anywhere] @min-[860px]:block">{model.title}</p>
-          </div>
-          <div className="flex flex-1 flex-col gap-4 px-4 py-4 text-sm @min-[860px]:px-6 @min-[860px]:py-5">
-            {selected.name && <p className="font-medium [overflow-wrap:anywhere]">{selected.name}</p>}
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 [&_dd]:text-right [&_dd]:font-medium [&_dt]:text-[#adadb5]">
-              <dt>{t("activePeriod")}</dt><dd>{selected.period}</dd>
-              {selected.unitPrice && <><dt>{t("unitLabel")}</dt><dd>{selected.unitPrice}</dd></>}
-              <dt>{t("stock")}</dt><dd className={selected.stock <= 5 ? "text-amber-200" : undefined}>{selected.stockLabel}</dd>
-              {model.modelIds.length > 0 && (
-                <><dt>{t("modelId")}</dt><dd className="font-mono text-xs leading-5 [overflow-wrap:anywhere]">{model.modelIds.join(", ")}</dd></>
-              )}
-            </dl>
-            {selected.features.length > 0 && (
-              <ul className="space-y-1 text-[13px] text-[#c5c5cd]">
-                {selected.features.map((feature) => <li key={feature}>{feature}</li>)}
-              </ul>
-            )}
-            {selected.promo && <p className="text-xs leading-relaxed text-rose-200">{t("promoNoRenew")}</p>}
-            <div className="mt-auto hidden space-y-3.5 @min-[860px]:block">
-              <div>
-                <p className="text-[34px] leading-tight font-semibold tracking-[-0.055em]">{selected.price}</p>
-                {selected.toks && <p className="text-[13px] text-[#b6b6bf]">{selected.toks}</p>}
-              </div>
-              <Link href={`/checkout/${selected.id}`} aria-label={buyLabel} className={buyClass}>{t("buy")}</Link>
+      {oneModel && model.options.length === 1 ? (
+        <SinglePackage model={model} option={selected} buyLink={buyLink} />
+      ) : (
+        <div className={`grid gap-5 @min-[860px]:gap-0 @min-[860px]:overflow-hidden @min-[860px]:rounded-[20px] @min-[860px]:bg-[#18181b] @min-[860px]:ring-1 @min-[860px]:ring-white/10 ${oneModel
+          ? "@min-[860px]:grid-cols-[minmax(0,1.45fr)_minmax(0,1.2fr)]"
+          : "@min-[860px]:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1.2fr)]"}`}>
+          <section aria-label={t("modelHeading")} className={`min-w-0 @min-[860px]:bg-[#131315] @min-[860px]:px-3.5 @min-[860px]:py-5 ${oneModel ? "@min-[860px]:hidden" : ""}`}>
+            <h2 className="mx-2.5 mb-3 hidden text-[17px] font-semibold tracking-[-0.03em] @min-[860px]:block">{t("modelHeading")}</h2>
+            <div className="hidden max-h-[480px] overflow-y-auto @min-[860px]:block">
+              <ModelList models={category.models} current={model.key} onPick={pickModel} />
             </div>
-            <p className="text-[13px] text-[#adadb5]">{t("balanceNote")}</p>
-          </div>
-        </section>
-      </div>
+            <button
+              type="button" aria-haspopup="dialog" disabled={oneModel}
+              onClick={() => sheet.current?.showModal()}
+              className="flex min-h-[62px] w-full items-center gap-3 rounded-[14px] bg-[#18181b] px-3.5 ring-1 ring-inset ring-[#39393f] py-2.5 text-left enabled:cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb380] @min-[860px]:hidden"
+            >
+              {model.brand && <PackageBrandIcon group={model.brand} className="size-6 shrink-0" />}
+              <span className="min-w-0 flex-1">
+                <span className="block text-base leading-snug font-semibold [overflow-wrap:anywhere]">{model.title}</span>
+                <span className="block text-[13px] text-[#a8a8b2]">{t("modelCount", { count: category.models.length })}</span>
+              </span>
+              {!oneModel && (
+                <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              )}
+            </button>
+          </section>
+
+          <fieldset className="min-w-0 @min-[860px]:px-6 @min-[860px]:py-5">
+            <legend className="float-left mb-3 text-[17px] font-semibold tracking-[-0.03em]">{t("quotaHeading")}</legend>
+            <p className="mb-3 pt-0.5 text-right text-[13px] text-[#a8a8b2]">{t("quotaHint")}</p>
+            <div className="clear-both grid grid-cols-2 gap-2 @min-[560px]:grid-cols-3 @min-[860px]:grid-cols-1">
+              {model.options.map((option) => {
+                const checked = option.id === selected.id;
+                return (
+                  <label
+                    key={option.id}
+                    className={`grid min-w-0 cursor-pointer content-start rounded-xl px-3.5 py-2.5 ring-1 ring-inset transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#ffb17d] @min-[860px]:min-h-[68px] @min-[860px]:grid-cols-[16px_minmax(0,1fr)_auto] @min-[860px]:content-center @min-[860px]:gap-x-3.5 @min-[860px]:px-4 ${checked
+                      ? "bg-[#2d231f] ring-[#ffb17d]" : "bg-[#171719] ring-[#39393f] hover:ring-zinc-500"}`}
+                  >
+                    <input type="radio" name={group} value={option.id} checked={checked} className="sr-only"
+                      onChange={() => setChoice({ category: category.key, model: model.key, option: option.id })} />
+                    <span aria-hidden className={`hidden size-4 rounded-full @min-[860px]:row-span-2 @min-[860px]:block @min-[860px]:self-center ${checked
+                      ? "ring-[5px] ring-inset ring-[#ffb17d]" : "ring-1 ring-inset ring-[#8b8b95]"}`} />
+                    <span className="text-base leading-snug font-semibold [overflow-wrap:anywhere]">{option.quota}</span>
+                    <span className="text-sm text-[#d4d4da] @min-[860px]:row-span-2 @min-[860px]:self-center @min-[860px]:text-base @min-[860px]:font-semibold @min-[860px]:text-[#f7f7f8]">{option.price}</span>
+                    <span className="flex flex-wrap gap-x-2.5 text-xs leading-relaxed text-[#a8a8b2] @min-[860px]:col-start-2 @min-[860px]:text-[13px]">
+                      <span className="whitespace-nowrap">{option.period}</span>
+                      {option.unit && <span className="hidden whitespace-nowrap @min-[860px]:inline">{option.unit}</span>}
+                      {option.lowestUnit && <span className="font-semibold text-[#62debc]">{t("lowestUnit")}</span>}
+                      {option.promo && <span className="font-semibold text-rose-300">{t("promoTag")}</span>}
+                      {option.stock <= 5 && <span className="font-semibold text-amber-200">{option.stockLeft}</span>}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          <section aria-label={t("summary")} className="flex min-w-0 flex-col overflow-hidden rounded-[14px] bg-[#1f1e20] @min-[860px]:rounded-none">
+            <div className="min-h-[112px] bg-[#ffcfac] bg-[url('/package-sunset.webp')] bg-cover bg-center px-4 py-3.5 text-[#3c1e16] @min-[860px]:min-h-[176px] @min-[860px]:px-6 @min-[860px]:py-5">
+              <p className="text-2xl leading-tight font-bold tracking-[-0.05em] [overflow-wrap:anywhere] @min-[860px]:text-[32px]">{selected.quota}</p>
+              <p className="mt-1 hidden text-sm font-semibold [overflow-wrap:anywhere] @min-[860px]:block">{model.title}</p>
+            </div>
+            <div className="flex flex-1 flex-col gap-4 px-4 py-4 text-sm @min-[860px]:px-6 @min-[860px]:py-5">
+              <PackageDetails model={model} option={selected} />
+              <div className="mt-auto hidden space-y-3.5 @min-[860px]:block">
+                <div>
+                  <p className="text-[34px] leading-tight font-semibold tracking-[-0.055em]">{selected.price}</p>
+                  {selected.toks && <p className="text-[13px] text-[#b6b6bf]">{selected.toks}</p>}
+                </div>
+                {buyLink}
+              </div>
+              <p className="text-[13px] text-[#adadb5]">{t("balanceNote")}</p>
+            </div>
+          </section>
+        </div>
+      )}
 
       {category.policy && <div className="mt-4">{category.policy}</div>}
 
@@ -192,7 +245,7 @@ export default function PackagePicker({ categories }: { categories: Category[] }
           <p className="text-2xl leading-tight font-semibold tracking-[-0.05em]">{selected.price}</p>
           <p className="text-xs text-[#b4b4bd]">{selected.toks || selected.unit || selected.period}</p>
         </div>
-        <Link href={`/checkout/${selected.id}`} aria-label={buyLabel} className={buyClass}>{t("buy")}</Link>
+        {buyLink}
       </div>
 
       <dialog
