@@ -6,25 +6,16 @@ import { API_BASE_URL } from "@/app/lib/site";
 import { UNLIMITED, hasPlanAccess } from "@/app/lib/unlimited";
 import { planLimits } from "@/app/lib/plan-settings";
 import { planSlots } from "@/app/lib/plan-stock";
-import { brandGroupsOf, PackageBrandIcon } from "@/app/components/package-brand-icon";
 import { packageModelTitle } from "../beli-paket/package-options";
-import { PlanPicker } from "./plan-picker";
-import { groupPlans } from "./plan-options";
+import { PlanCatalog } from "./plan-catalog";
+import { groupPlans, planModels } from "./plan-options";
 import { ShowUsage } from "./show-usage";
 import { usageHours, usageTarget } from "./usage-card";
 import { PlanSetup } from "./plan-setup";
 import { PlanTime } from "./plan-time";
-import { CopyButton, Icon } from "@/app/components/model-controls";
+import { Icon } from "@/app/components/model-controls";
 
 export const dynamic = "force-dynamic";
-
-function UnlimitedIcon({ className }: { className: string }) {
-  return (
-    <svg viewBox="0 0 30 18" className={className} fill="none" aria-hidden>
-      <path d="M15 9C10 1 2 1 2 9s8 8 13 0 13-8 13 0-8 8-13 0Z" stroke="currentColor" strokeWidth="2.6" />
-    </svg>
-  );
-}
 
 export default async function BuyPlanPage() {
   const session = await auth();
@@ -61,7 +52,6 @@ export default async function BuyPlanPage() {
     planLimits([...new Set([...ids, ...keys.flatMap(k => k.orders.map(o => o.packageId))])]),
     planSlots(prisma, ids),
   ]);
-  const groups = groupPlans(plans, new Set(names.keys()), limits, slots);
   const now = new Date();
   const occupied = keys.some(k => k.expiresAt && k.expiresAt > now);
   const active = keys.filter(k => k.enabled && k.isActive && hasPlanAccess(k, now));
@@ -75,6 +65,22 @@ export default async function BuyPlanPage() {
     const name = names.get(first)?.trim();
     return name && name !== first ? name : packageModelTitle(first.replace(/:unli$/i, ""));
   };
+  // Nama atau deskripsi yang hanya mengulang nama model tidak ditampilkan.
+  const catalog = planModels(groupPlans(plans, new Set(names.keys()), limits, slots)).map(model => {
+    const title = modelTitle(model.models);
+    const labels = new Set([title, ...model.models].map(label => label.toLowerCase()));
+    return {
+      ...model, title,
+      durations: model.durations.map(({ days, options }) => ({
+        days,
+        options: options.map(option => ({
+          ...option,
+          name: labels.has(option.name.toLowerCase()) ? "" : option.name,
+          description: labels.has(option.description.toLowerCase()) || option.description === option.name ? "" : option.description,
+        })),
+      })),
+    };
+  });
   // Kartu pamer memakai data yang sudah dibaca di atas, tanpa query tambahan.
   const showUsage = (k: typeof keys[number], compact = false) => {
     const tokens = Number(k.tokenUsed);
@@ -143,57 +149,13 @@ export default async function BuyPlanPage() {
         </section>
       )}
       {!occupied && !pending && <section aria-label={t("available")} className="@container">
-        <div className="space-y-6">
-          {groups.map(({ key, models: ids, days, options }) => {
-            const first = ids[0];
-            const modelName = names.get(first)?.trim();
-            const fallbackTitle = first && packageModelTitle(first.replace(/:unli$/i, ""));
-            const title = ids.length === 1
-              ? modelName && modelName !== first ? modelName : fallbackTitle
-              : t("modelCount", { count: ids.length });
-            const brands = brandGroupsOf(ids);
-            const labels = new Set([title, ...ids].map(label => label.toLowerCase()));
-            const choices = options.map(option => ({
-              ...option,
-              name: labels.has(option.name.toLowerCase()) ? "" : option.name,
-              description: labels.has(option.description.toLowerCase()) || option.description === option.name ? "" : option.description,
-            }));
-            return (
-              <article key={key} className="grid overflow-hidden rounded-2xl border border-white/10 bg-[#1a1a1e] @min-[740px]:grid-cols-[minmax(0,1.07fr)_minmax(365px,1fr)] @min-[740px]:rounded-[22px]">
-                <div className="relative isolate flex min-h-[212px] min-w-0 flex-col items-start justify-end bg-[url('/auth-panorama.webp')] bg-cover bg-[center_57%] p-5 text-white @min-[740px]:min-h-[400px] @min-[740px]:bg-center @min-[740px]:p-6 @min-[940px]:p-8">
-                  <div className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,#101021ed_0%,#10102199_56%,#10102100_99%)] @min-[740px]:bg-[linear-gradient(0deg,#101021ed_0%,#10102177_45%,#10102100_80%)]" />
-                  <div className="mb-3 flex flex-wrap gap-2" aria-hidden>
-                    {brands.length ? brands.map(brand => brand === "deepseek" ? (
-                      <img key={brand} src="/logos/deepseek-harness.svg" alt="" width="50" height="50" className="size-10 drop-shadow-lg @min-[740px]:size-12" />
-                    ) : <PackageBrandIcon key={brand} group={brand} className="size-10 brightness-0 invert @min-[740px]:size-12" />) : <UnlimitedIcon className="size-11" />}
-                  </div>
-                  <h2 className="max-w-full text-2xl leading-[1.15] font-semibold tracking-[-0.045em] [overflow-wrap:anywhere] @min-[740px]:text-[clamp(25px,3.35cqw,34px)]">{title}</h2>
-                  {ids.map(id => (
-                    <div key={id} className="mt-1 flex max-w-full items-center gap-1 text-[#e0e0eb] [--muted-foreground:#e0e0eb]">
-                      <code className="text-[11px] tracking-tight [overflow-wrap:anywhere] @min-[420px]:text-xs">{id}</code>
-                      <CopyButton value={id} label={copy("copyModel")} />
-                    </div>
-                  ))}
-                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[13px] font-medium @min-[740px]:mt-5">
-                    <span className="flex items-center gap-1.5"><UnlimitedIcon className="size-5" />{t("unlimited")}</span>
-                    <span className="flex items-center gap-1.5">
-                      <svg className="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
-                        <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
-                      </svg>
-                      {days === 1 ? t("oneDay") : t("days", { days })}
-                    </span>
-                  </div>
-                </div>
-                <PlanPicker options={choices} />
-              </article>
-            );
-          })}
-          {!groups.length && <div className="rounded-2xl bg-[linear-gradient(90deg,#151519_5%,#151519e8_43%,#15151925),url('/package-sunset.webp')] bg-cover bg-center px-6 py-10">
+        {catalog.length ? <PlanCatalog models={catalog} copyLabel={copy("copyModel")} /> : (
+          <div className="rounded-2xl bg-[linear-gradient(90deg,#151519_5%,#151519e8_43%,#15151925),url('/package-sunset.webp')] bg-cover bg-center px-6 py-10">
             <p className="max-w-60 font-medium">{t("empty")}</p>
             <Link className="mt-3 inline-block text-sm text-[#ffb380] hover:underline" href="/dashboard/beli-paket">{t("alternative")}</Link>
-          </div>}
-        </div>
-        {!!groups.length && <p className="mt-4 flex items-start gap-2 text-[13px] leading-relaxed text-zinc-400"><Icon name="info" className="mt-0.5 size-4 shrink-0" />{t("rule")}</p>}
+          </div>
+        )}
+        {!!catalog.length && <p className="mt-4 flex items-start gap-2 text-[13px] leading-relaxed text-zinc-400"><Icon name="info" className="mt-0.5 size-4 shrink-0" />{t("rule")}</p>}
       </section>}
       {!!inactive.length && (
         <details>

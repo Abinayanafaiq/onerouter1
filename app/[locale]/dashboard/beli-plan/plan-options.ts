@@ -43,6 +43,25 @@ export function groupPlans(
   return [...groups.values()];
 }
 
+export type PlanModel = Pick<PlanGroup, "key" | "models"> & { durations: Pick<PlanGroup, "days" | "options">[] };
+
+export const canBuyPlan = (option: PlanOption) => option.ready && option.available > 0;
+
+/** Gabungkan masa aktif milik model yang sama. Model yang masih bisa dibeli tampil lebih dulu. */
+export function planModels(groups: PlanGroup[]): PlanModel[] {
+  const models = new Map<string, PlanModel>();
+  for (const { models: ids, days, options } of groups) {
+    const key = JSON.stringify([...ids].sort());
+    const model = models.get(key) ?? { key, models: ids, durations: [] };
+    model.durations.push({ days, options });
+    models.set(key, model);
+  }
+  const open = (model: PlanModel) => model.durations.some(({ options }) => options.some(canBuyPlan));
+  return [...models.values()]
+    .map(model => ({ ...model, durations: model.durations.sort((a, b) => a.days - b.days) }))
+    .sort((a, b) => Number(open(b)) - Number(open(a)));
+}
+
 export function selectedPlan(options: PlanOption[], id?: string) {
   return options.find(option => option.id === id)
     ?? options.find(option => option.ready && option.available > 0)

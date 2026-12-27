@@ -1,23 +1,24 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
-import { selectedPlan, type PlanOption } from "./plan-options";
+import { canBuyPlan, selectedPlan, type PlanOption } from "./plan-options";
 
 const rupiah = (price: number) => "Rp" + price.toLocaleString("id-ID");
 
-export function PlanPicker({ options }: { options: PlanOption[] }) {
+export function PlanPicker({ options, children }: { options: PlanOption[]; children?: ReactNode }) {
   const t = useTranslations("BuyPlan");
   const locale = useLocale();
   const group = useId();
   const [choice, setChoice] = useState(() => selectedPlan(options).id);
   const selected = selectedPlan(options, choice);
-  const canBuy = selected.ready && selected.available > 0;
-  const hasStock = options.some(option => option.ready && option.available > 0);
+  const canBuy = canBuyPlan(selected);
+  const hasStock = options.some(canBuyPlan);
 
   return (
     <div className="flex min-w-0 flex-col justify-center p-4 @min-[430px]:p-6 @min-[940px]:p-8">
+      {children}
       <fieldset className="min-w-0">
         <legend className="text-xl font-semibold tracking-[-0.035em]">{t("chooseCapacity")}</legend>
         <p className="mb-5 mt-1 text-[13px] leading-relaxed text-zinc-400">{t("capacityHint")}</p>
@@ -52,7 +53,8 @@ export function PlanPicker({ options }: { options: PlanOption[] }) {
         </div>
       </fieldset>
       {selected.description && <p className="mt-3 text-sm text-zinc-300 [overflow-wrap:anywhere]">{selected.description}</p>}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
+      {/* Di layar sempit, harga dan tombol beli selalu menempel di bawah layar. */}
+      <div className="sticky bottom-0 z-10 -mx-4 mt-6 -mb-4 flex flex-wrap items-center justify-between gap-3 border-t-[1px] border-white/10 bg-[#1a1a1e] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] @min-[430px]:-mx-6 @min-[430px]:-mb-6 @min-[430px]:px-6 @min-[740px]:static @min-[740px]:mx-0 @min-[740px]:mb-0 @min-[740px]:px-0 @min-[740px]:pt-5 @min-[740px]:pb-0">
         <div aria-live="polite" aria-atomic="true">
           <p className="text-[25px] leading-tight font-semibold tracking-[-0.055em] @min-[420px]:text-3xl">{rupiah(selected.price)}</p>
           {!!selected.toksPrice && <p className="mt-1 text-[13px] text-zinc-400">{t("or")} {selected.toksPrice.toLocaleString(locale)} TOKS</p>}
