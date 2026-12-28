@@ -1,4 +1,4 @@
-import { PLAN_EXISTS, createPackageOrder, cancelPending } from "@/app/lib/package-orders";
+import { isOrderConflict, createPackageOrder, cancelPending } from "@/app/lib/package-orders";
 import { NextResponse } from "next/server";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
@@ -145,8 +145,8 @@ export async function POST(request: Request) {
       expiredAt: expiredAt?.toISOString() ?? null,
     });
   } catch (e) {
-    if (e instanceof Error && e.message === PLAN_EXISTS) {
-      return NextResponse.json({ success: false, error: PLAN_EXISTS }, { status: 409 });
+    if (isOrderConflict(e)) {
+      return NextResponse.json({ success: false, error: e.message }, { status: 409 });
     }
     console.error("[pakasir/create] exception:", e);
     return NextResponse.json({ success: false, error: "Internal server error" }, { status: 500 });

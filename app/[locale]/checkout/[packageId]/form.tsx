@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "@/i18n/navigation";
 import { useRouter } from "next/navigation";
 import { triggerWalletRefresh } from "@/app/components/credit-badge";
+import { CancelOrder, PendingOrder } from "@/app/components/cancel-order";
 
 type Chain = { id: string; label: string; chain: string };
 
@@ -31,6 +32,7 @@ export function CheckoutForm({
   bscConfigured,
   renewApiKeyId,
   savedWhatsapp,
+  unpaidOrder,
   isPlan = false,
 }: {
   isPlan?: boolean;
@@ -44,6 +46,7 @@ export function CheckoutForm({
   bscConfigured: boolean;
   renewApiKeyId?: string | null;
   savedWhatsapp?: string | null;
+  unpaidOrder?: { id: string; name: string } | null;
 }) {
   const router = useRouter();
   // Renew hanya didukung via QRIS (endpoint crypto belum meneruskan
@@ -277,6 +280,8 @@ export function CheckoutForm({
         startPolling(data.orderId, false);
       } else {
         setSumopodError(data.error || "Gagal membuat invoice QRIS");
+        // Pesanan lain dibuat dari tab lain: tampilkan pemberitahuannya.
+        if (res.status === 409) router.refresh();
       }
     } catch {
       setSumopodError("Koneksi gagal");
@@ -343,6 +348,7 @@ export function CheckoutForm({
 
   return (
     <div ref={rootRef} className="scroll-mt-20 space-y-5">
+      {unpaidOrder && !sumopodResult && <PendingOrder orderId={unpaidOrder.id} name={unpaidOrder.name} />}
       {!editingWa && savedWhatsapp ? (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-3">
           <div className="min-w-0">
@@ -682,6 +688,18 @@ export function CheckoutForm({
               <p className="text-xs text-muted-foreground text-center">
                 Pembayaran diverifikasi otomatis. Tidak perlu upload bukti.
               </p>
+
+              {paymentStatus === "PENDING" && (
+                <div className="text-center">
+                  <CancelOrder
+                    orderId={sumopodResult.orderId}
+                    onCancelled={() => {
+                      stopPolling();
+                      setSumopodResult(null);
+                    }}
+                  />
+                </div>
+              )}
             </>
           ) : (
             <>
@@ -702,7 +720,7 @@ export function CheckoutForm({
               <button
                 type="button"
                 onClick={handleSumopodCreate}
-                disabled={submitting}
+                disabled={submitting || !!unpaidOrder}
                 className="btn-accent block w-full rounded-xl py-3 text-sm font-medium disabled:opacity-50"
               >
                 {submitting ? "Membuat Invoice..." : "Buat Invoice QRIS"}

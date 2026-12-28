@@ -1,7 +1,7 @@
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
 import { Link } from "@/i18n/navigation";
-import { canAdminCancel } from "@/app/lib/pending-expiry";
+import { canAdminCancel, PAID_LATE } from "@/app/lib/pending-expiry";
 import { CancelOrder } from "./cancel-order";
 
 export default async function AdminOrdersPage() {
@@ -27,6 +27,9 @@ export default async function AdminOrdersPage() {
                 <span className="text-sm text-neutral-500">·</span>
                 <span className="text-sm text-neutral-300">{o.package.name}</span>
                 <StatusPill status={o.status} />
+                {o.adminNote?.startsWith(PAID_LATE) && (
+                  <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] font-medium text-red-400">Sudah dibayar, perlu ditindak</span>
+                )}
               </div>
               <div className="text-xs text-neutral-500 mt-1">
                 Rp{o.amount.toLocaleString("id-ID")} · {o.paymentMethod} · {o.createdAt.toLocaleDateString("id-ID")}

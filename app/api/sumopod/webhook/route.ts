@@ -1,4 +1,5 @@
 import { cancelPending } from "@/app/lib/package-orders";
+import { PAID_LATE } from "@/app/lib/pending-expiry";
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import {
@@ -105,20 +106,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Amount mismatch" }, { status: 400 });
     }
 
-    // Dibayar, tapi order sudah batal/ditolak (webhook sangat terlambat). Slotnya
-    // mungkin sudah dipakai orang lain, jadi tandai agar admin menindaklanjuti.
-    if (order.status !== "PENDING") {
-      console.error(`[sumopod/webhook] PAID AFTER ${order.status}: order=${order.id} payment=${data.payment_id}`);
+    // Dibayar, tapi order sudah batal/ditolak. Stoknya mungkin sudah dipakai
+    // orang lain, jadi tandai agar admin menindaklanjuti.
+    const flagPaidLate = async (status: string) => {
+      console.error(`[sumopod/webhook] PAID AFTER ${status}: order=${order.id} payment=${data.payment_id}`);
       await prisma.order.update({
         where: { id: order.id },
-        data: { adminNote: `SUDAH DIBAYAR setelah order ${order.status} (Sumopod ${data.payment_id}). Beri plan manual atau refund.` },
+        data: { adminNote: `${PAID_LATE} setelah order ${status} (Sumopod ${data.payment_id}). Aktifkan manual atau refund.` },
       });
       return NextResponse.json({ ok: true, needsReview: true });
-    }
+    };
+    if (order.status !== "PENDING") return flagPaidLate(order.status);
 
     // 4. Kredit secara atomik & idempoten.
     const paymentMethodLabel = `Sumopod/${data.payment_method || "qris"}`;
     const approved = await approvePaidOrder(order.id, paymentMethodLabel);
+    if (!approved.ok || approved.alreadyProcessed) {
+      // Order bisa dibatalkan tepat saat pembayaran ini diproses.
+      const current = await prisma.order.findUnique({ where: { id: order.id }, select: { status: true } });
+      if (current && current.status !== "PENDING" && current.status !== "APPROVED") return flagPaidLate(current.status);
+    }
     if (!approved.ok) {
       // Jangan laporkan sukses — biarkan Sumopod retry webhook.
       return NextResponse.json({ error: approved.error }, { status: 500 });

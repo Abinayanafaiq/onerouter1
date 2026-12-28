@@ -1,4 +1,4 @@
-import { hasCurrentPlan } from "@/app/lib/package-orders";
+import { findUnpaidPackageOrder, hasCurrentPlan } from "@/app/lib/package-orders";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { findPackage, PACKAGE_CRYPTO_ENABLED } from "@/app/lib/packages";
@@ -97,11 +97,12 @@ export default async function CheckoutPage({
     }
   }
 
-  const [sumopodConfigured, bscConfigured, walletBalanceIdr, savedWhatsapp] = await Promise.all([
+  const [sumopodConfigured, bscConfigured, walletBalanceIdr, savedWhatsapp, unpaidOrder] = await Promise.all([
     isSumopodConfigured(),
     isBscConfigured(),
     userId ? getWalletBalance(userId) : Promise.resolve(0),
     userId ? getSavedWhatsApp(userId) : Promise.resolve(null),
+    userId && !isPlan ? findUnpaidPackageOrder(prisma, userId) : Promise.resolve(null),
   ]);
   const toksBalance = idrToToks(walletBalanceIdr);
 
@@ -264,6 +265,7 @@ export default async function CheckoutPage({
             bscConfigured={PACKAGE_CRYPTO_ENABLED && bscConfigured}
             renewApiKeyId={renewalKey?.id ?? null}
             savedWhatsapp={savedWhatsapp}
+            unpaidOrder={unpaidOrder && { id: unpaidOrder.id, name: unpaidOrder.package.name }}
           />
           <p className="mt-4 text-center text-[12px] text-muted-foreground">
             {tt.rich("agreePurchase", {

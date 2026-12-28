@@ -448,6 +448,16 @@
     "setupCopied": "Tersalin",
     "setupFailed": "Gagal menyalin"
   },
+  "PendingOrder": {
+    "title": "Kamu masih punya pesanan yang belum dibayar",
+    "body": "{name}. Kalau sudah kamu bayar, tunggu sebentar sampai aktif. Kalau tidak jadi, batalkan dulu supaya bisa memesan lagi.",
+    "cancel": "Batalkan pesanan",
+    "confirm": "Jangan batalkan kalau kamu sudah bayar, karena pesanannya tidak akan aktif otomatis.",
+    "yes": "Ya, batalkan",
+    "back": "Kembali",
+    "cancelling": "Membatalkan…",
+    "failed": "Pesanan belum dibatalkan. Coba lagi."
+  },
   "UnlimitedSlots": {
     "title": "{count} slot Unlimited tersedia",
     "body": "Bayar sekali, pakai token sepuasnya sampai masa aktif habis.",

@@ -6,6 +6,8 @@ import { API_BASE_URL } from "@/app/lib/site";
 import { UNLIMITED, hasPlanAccess } from "@/app/lib/unlimited";
 import { planLimits } from "@/app/lib/plan-settings";
 import { planSlots } from "@/app/lib/plan-stock";
+import { canBuyerCancel } from "@/app/lib/pending-expiry";
+import { PendingOrder } from "@/app/components/cancel-order";
 import { packageModelTitle } from "../beli-paket/package-options";
 import { PlanCatalog } from "./plan-catalog";
 import { groupPlans, planModels } from "./plan-options";
@@ -44,7 +46,10 @@ export default async function BuyPlanPage() {
       select: { id: true, amount: true, status: true, createdAt: true, package: { select: { name: true } } },
     }),
     prisma.packageModel.findMany({ where: { enabled: true }, select: { modelId: true, name: true } }),
-    prisma.order.findFirst({ where: { userId, status: "PENDING", productTypeSnapshot: UNLIMITED }, select: { id: true } }),
+    prisma.order.findFirst({
+      where: { userId, status: "PENDING", productTypeSnapshot: UNLIMITED },
+      select: { id: true, status: true, paymentMethod: true, package: { select: { name: true } } },
+    }),
   ]);
   const names = new Map(models.map(m => [m.modelId, m.name]));
   const ids = plans.map(p => p.id);
@@ -115,7 +120,9 @@ export default async function BuyPlanPage() {
         <h1 className="text-[28px] leading-tight font-semibold tracking-[-0.045em] sm:text-[34px]">{t("title")}</h1>
         <p className="mt-2 text-sm leading-relaxed text-zinc-400 sm:text-[15px]">{t("subtitle")}</p>
       </header>
-      {pending && <p role="status" className="rounded-xl bg-amber-300/10 p-4 text-sm text-amber-200">{t("waiting")}</p>}
+      {pending && (canBuyerCancel(pending)
+        ? <PendingOrder orderId={pending.id} name={pending.package.name} />
+        : <p role="status" className="rounded-xl bg-amber-300/10 p-4 text-sm text-amber-200">{t("waiting")}</p>)}
       {active.length > 0 && (
         <section className="space-y-3">
           <h2 className="text-xl font-semibold tracking-tight">{t("mine")}</h2>

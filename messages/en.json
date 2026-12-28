@@ -448,6 +448,16 @@
     "setupCopied": "Copied",
     "setupFailed": "Copy failed"
   },
+  "PendingOrder": {
+    "title": "You still have an unpaid order",
+    "body": "{name}. If you have already paid, wait a moment for it to activate. If you changed your mind, cancel it so you can order again.",
+    "cancel": "Cancel order",
+    "confirm": "Don't cancel if you have already paid. The order won't activate automatically.",
+    "yes": "Yes, cancel it",
+    "back": "Go back",
+    "cancelling": "Cancelling…",
+    "failed": "The order was not cancelled. Try again."
+  },
   "UnlimitedSlots": {
     "title": "{count, plural, one {# Unlimited slot} other {# Unlimited slots}} available",
     "body": "Pay once and use unlimited tokens until your plan ends.",

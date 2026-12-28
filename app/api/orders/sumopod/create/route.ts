@@ -1,11 +1,11 @@
-import { PLAN_EXISTS, createPackageOrder, cancelPending } from "@/app/lib/package-orders";
+import { isOrderConflict, createPackageOrder, cancelPending } from "@/app/lib/package-orders";
 import { NextResponse } from "next/server";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { findPackage } from "@/app/lib/packages";
 import { validateRenewalKey } from "@/app/lib/package-renewal";
 import { createPayment, isSumopodConfigured } from "@/app/lib/sumopod";
-import { PLAN_PAYMENT_HOURS } from "@/app/lib/pending-expiry";
+import { ORDER_PAYMENT_HOURS } from "@/app/lib/pending-expiry";
 import { checkOrderCreateLimit, orderCreateRateLimitResponse } from "@/app/lib/rate-limit";
 import { getSiteUrl } from "@/app/lib/site";
 import { INVALID_WHATSAPP_ERROR } from "@/app/lib/whatsapp";
@@ -106,8 +106,7 @@ export async function POST(request: Request) {
     const createResult = await createPayment({
       orderId: order.id,
       amount: pkg.price,
-      // Order plan menahan slot sewa, jadi waktu bayarnya lebih pendek.
-      ...(pkg.productType === "UNLIMITED" && { expiresInHours: PLAN_PAYMENT_HOURS }),
+      expiresInHours: ORDER_PAYMENT_HOURS,
       successReturnUrl: `${getSiteUrl()}/dashboard${pkg.productType === "UNLIMITED" ? "/beli-plan" : ""}`,
       cancelReturnUrl: `${getSiteUrl()}${pkg.productType === "UNLIMITED" ? "/dashboard/beli-plan" : "/pricing"}`,
     });
@@ -139,8 +138,8 @@ export async function POST(request: Request) {
       expiredAt: expiredAt?.toISOString() ?? null,
     });
   } catch (e) {
-    if (e instanceof Error && e.message === PLAN_EXISTS) {
-      return NextResponse.json({ success: false, error: PLAN_EXISTS }, { status: 409 });
+    if (isOrderConflict(e)) {
+      return NextResponse.json({ success: false, error: e.message }, { status: 409 });
     }
     console.error("[sumopod/create] exception:", e);
     return NextResponse.json({ success: false, error: "Internal server error" }, { status: 500 });

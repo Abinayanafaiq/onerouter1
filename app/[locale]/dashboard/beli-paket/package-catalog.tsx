@@ -1,6 +1,10 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
+import { auth } from "@/app/lib/auth";
+import { prisma } from "@/app/lib/prisma";
+import { findUnpaidPackageOrder } from "@/app/lib/package-orders";
 import { getAllPackages, type PackageDef } from "@/app/lib/packages";
+import { PendingOrder } from "@/app/components/cancel-order";
 import { brandGroupOf, brandGroupsOf, PackageBrandIcon } from "@/app/components/package-brand-icon";
 import { UncensoredNotice } from "@/app/components/uncensored-notice";
 import { isUncensoredPackage } from "@/app/lib/uncensored";
@@ -23,6 +27,8 @@ const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export async function PackageCatalog({ promoOnly = false }: { promoOnly?: boolean }) {
   const [packages, t, locale] = await Promise.all([getAllPackages(), getTranslations("BuyPackage"), getLocale()]);
+  const userId = (await auth())?.user?.id;
+  const unpaid = userId ? await findUnpaidPackageOrder(prisma, userId) : null;
   const rupiah = (value: number, digits = 0) => `Rp${value.toLocaleString(locale, { maximumFractionDigits: digits })}`;
   const grouped = new Map<string, PackageDef[]>();
   for (const pkg of [...packages].sort((a, b) => a.price - b.price)) {
@@ -103,6 +109,7 @@ export async function PackageCatalog({ promoOnly = false }: { promoOnly?: boolea
         </div>
         <p className="mt-1.5 text-sm text-[#adadb5]">{t(promoOnly ? "promoSubtitle" : "subtitle")}</p>
       </header>
+      {unpaid && <PendingOrder orderId={unpaid.id} name={unpaid.package.name} />}
       {categories.length ? <PackagePicker categories={categories} /> : (
         <div className="rounded-2xl bg-white/5 px-6 py-14 text-center">
           <h2 className="text-lg font-semibold">{t(promoOnly ? "promoEmptyTitle" : "emptyTitle")}</h2>
