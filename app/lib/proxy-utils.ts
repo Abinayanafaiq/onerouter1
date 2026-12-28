@@ -1,4 +1,5 @@
 import { mergeUsage, type UpstreamUsage } from "./payg";
+import { planReservation } from "./usage-estimate";
 import { createHmac } from "crypto";
 import { prisma } from "./prisma";
 import { hashKey, safeHashEqual } from "./apikey";
@@ -593,33 +594,25 @@ export function estimateMinimumCost(params: {
 export const MINIMUM_RESERVE_BALANCE = 100; // Rp100
 
 /**
- * Estimate the MAXIMUM possible cost of a request for credit reservation.
- *
- * Unlike {@link estimateMinimumCost} (which caps output at 512 tokens for a
- * quick reject), this uses the full `max_output_tokens` (or a generous
- * default of 4096 when unspecified) so the reservation holds enough credit
- * to cover the realistic worst case. This prevents the scenario where the
- * pre-flight check passes but the actual charge fails after the provider
- * has already generated tokens.
- *
- * Returns cost in IDR.
+ * Credit to hold for a request, plus the output cap (if any) that keeps its
+ * cost within the balance. Cost is in IDR.
  */
-export function estimateMaxCost(params: {
+export function planCreditReservation(params: {
   resolvedModel: ResolvedModel;
+  body: Record<string, unknown>;
+  balance: number;
   promptTokens: number;
-  maxOutputTokens: number;
-}): number {
-  const { resolvedModel, promptTokens, maxOutputTokens } = params;
-  // When the client doesn't specify max_tokens, the model could generate a
-  // lot. Default to 4096 (covers the vast majority of chat completions)
-  // and cap at 8192 to avoid blocking users with healthy balances.
-  const effectiveMaxOutput = Math.min(Math.max(maxOutputTokens, 256), 8192);
-  const maxRate = Math.max(resolvedModel.inputPricePerMillion, resolvedModel.cachedInputPricePerMillion ?? 0);
-  const inputCost = (promptTokens / 1_000_000) * maxRate;
-  const outputCost = (effectiveMaxOutput / 1_000_000) * resolvedModel.outputPricePerMillion;
-  const total = inputCost + outputCost;
+}): { amount: number; outputCap: number | null } {
+  const { resolvedModel, body, balance, promptTokens } = params;
+  const { cost, outputCap } = planReservation({
+    body,
+    balance,
+    requestTokens: promptTokens,
+    inputPricePerMillion: Math.max(resolvedModel.inputPricePerMillion, resolvedModel.cachedInputPricePerMillion ?? 0),
+    outputPricePerMillion: resolvedModel.outputPricePerMillion,
+  });
   // Enforce a minimum reservation so near-zero estimates still hold credits.
-  return Math.max(total, MINIMUM_RESERVE_BALANCE);
+  return { amount: Math.max(cost, MINIMUM_RESERVE_BALANCE), outputCap };
 }
 
 export async function ensureWallet(userId: string) {

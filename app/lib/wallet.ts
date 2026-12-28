@@ -597,9 +597,8 @@ export type SettleResult =
  * Settle a reservation against the actual usage from the upstream provider.
  *
  * - If actualCost < reservedAmount: refund the difference (REFUND tx).
- * - If actualCost > reservedAmount: attempt to deduct the extra (best-effort;
- *   if the remaining balance can't cover it, the cost is absorbed — the
- *   reservation should be generous enough to make this rare).
+ * - If actualCost > reservedAmount: deduct the extra, down to a zero balance
+ *   at most. Only what the balance cannot cover is absorbed.
  * - Always creates a UsageLog and (if requestMeta provided) an ApiRequestLog
  *   with the real token counts and costs.
  *
@@ -659,12 +658,12 @@ export async function settleUsage(params: PaygUsage & {
       const extraCost = actualCost - reservedAmount;
       const extraDecimal = new Prisma.Decimal(extraCost).toDecimalPlaces(6);
       if (extraDecimal.toNumber() > 0) {
-        // Best-effort: only deduct if balance covers it. If not, the
-        // small overage is absorbed (provider already generated tokens).
-        await tx.wallet.updateMany({
-          where: { id: walletId, balance: { gte: extraDecimal } },
-          data: { balance: { decrement: extraDecimal } },
-        });
+        // One statement, so a concurrent top-up can never be overwritten.
+        await tx.$executeRaw`
+          UPDATE public."Wallet"
+          SET "balance" = GREATEST("balance" - ${extraDecimal}::numeric, 0), "updatedAt" = NOW()
+          WHERE "id" = ${walletId}
+        `;
       }
     }
 

@@ -4,9 +4,8 @@ import {
   resolveMasterModel,
   settleReservation,
   ensureWallet,
-  estimatePromptTokens,
-  estimateMaxCost,
   estimateMinimumCost,
+  planCreditReservation,
   logNonBilledUsage,
   reserveCredits,
   releaseReservation,
@@ -38,6 +37,7 @@ import {
   MASTER_API_URL,
   MASTER_API_KEY,
 } from "@/app/lib/constants";
+import { applyOutputCap, billableUsage, estimateRequestTokens, outputLength } from "@/app/lib/usage-estimate";
 import { resolveBackupUpstreams, isBackupFailoverStatus } from "@/app/lib/backup-routing";
 import { applySafetyIdentifier } from "@/app/lib/safety-identifier";
 import { logFailover } from "@/app/lib/failover-log";
@@ -259,7 +259,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
   }
 
   // 7. Estimate costs
-  const promptTokens = estimatePromptTokens(body.messages);
+  const promptTokens = estimateRequestTokens(body);
   const maxOutputTokens =
     typeof body.max_tokens === "number"
       ? body.max_tokens
@@ -289,7 +289,7 @@ async function handleChat(request: Request, live: LiveRequestContext) {
   }
 
   // 8. Reserve credits (atomic deduction before contacting provider)
-  const maxCost = estimateMaxCost({ resolvedModel, promptTokens, maxOutputTokens });
+  const { amount: maxCost, outputCap } = planCreditReservation({ resolvedModel, body, balance, promptTokens });
   console.log(`[v1/chat] estimated required balance: ${maxCost} IDR (current: ${balance} IDR)`);
 
   const reservation = await reserveCredits({
@@ -324,6 +324,11 @@ async function handleChat(request: Request, live: LiveRequestContext) {
   // 9. Forward to upstream provider with failover
   // For backup routing, model + URL are re-set per attempt (one per upstream).
   body.model = useBackupUpstream ? backupUpstreams[0].upstreamModelId : resolvedModel.masterId;
+  // Saldo tipis: batasi panjang jawaban supaya biayanya tidak melebihi saldo.
+  if (outputCap !== null) {
+    applyOutputCap(body, outputCap);
+    console.log(`[v1/chat] output capped at ${outputCap} tokens by balance`);
+  }
   const clientWantsStream = body.stream === true;
   let upstreamUrl = useBackupUpstream
     ? `${backupUpstreams[0].url}/chat/completions`
@@ -341,13 +346,9 @@ async function handleChat(request: Request, live: LiveRequestContext) {
   // providers (incl. limitrouter) never emit a `usage` field in streaming
   // mode, leaving prompt/completion tokens at 0 and triggering a full
   // refund to the user — while the operator is still charged upstream.
-  const existingStreamOptions = body.stream_options;
-  body.stream_options = {
-    ...(typeof existingStreamOptions === "object" && existingStreamOptions !== null
-      ? existingStreamOptions
-      : {}),
-    include_usage: true,
-  };
+  // Client-sent stream_options are dropped: an unknown field in there makes
+  // the upstream answer 400, and the retry below then runs without usage.
+  body.stream_options = { include_usage: true };
   let streamOptionsInjected = true;
   console.log("[v1/chat] forced stream=true upstream, injected stream_options.include_usage=true");
 
@@ -592,10 +593,14 @@ async function handleChat(request: Request, live: LiveRequestContext) {
         // DeepSeek can leak raw DSML tool-call markup into content; turn it
         // back into native tool_calls deltas when the client offered tools.
         const dsmlFixer = requestHasTools(body) ? new DsmlStreamFixer() : null;
+        let streamedLength = 0;
+        let cancelled = false;
+        let failed = false;
 
         const stream = new ReadableStream({
           async start(controller) {
             const forward = (line: string) => {
+              if (cancelled) return;
               for (const out of dsmlFixer ? dsmlFixer.transformLine(line) : [line]) {
                 controller.enqueue(encoder.encode(out + "\n"));
               }
@@ -614,8 +619,10 @@ async function handleChat(request: Request, live: LiveRequestContext) {
                     const data = line.slice(5).trim();
                     if (data === "[DONE]") continue;
                     try {
-                      const parsed = JSON.parse(data) as { usage?: UpstreamUsage };
+                      const parsed = JSON.parse(data) as { usage?: UpstreamUsage; choices?: unknown; error?: unknown };
                       if (parsed.usage) streamUsage = mergeUsage(streamUsage, parsed.usage);
+                      if (parsed.error) failed = true;
+                      streamedLength += outputLength(parsed.choices);
                     } catch (e) {
                       // skip non-JSON chunks, but log so malformed SSE is visible
                       console.warn(
@@ -629,16 +636,28 @@ async function handleChat(request: Request, live: LiveRequestContext) {
                 }
                 if (done) break;
               }
+            } catch (e) {
+              if (cancelled) return;
+              failed = true;
+              throw e;
             } finally {
-              if (dsmlFixer) {
+              if (dsmlFixer && !cancelled) {
                 for (const out of dsmlFixer.flush()) controller.enqueue(encoder.encode(out + "\n"));
                 if (dsmlFixer.recovered > 0) {
                   console.log(`[v1/chat] converted ${dsmlFixer.recovered} leaked DSML tool call(s) to tool_calls (stream)`);
                 }
               }
               // Settle the reservation against actual usage
-              const { prompt_tokens: streamPromptTokens = 0, completion_tokens: streamCompletionTokens = 0 } = streamUsage;
-              if (streamPromptTokens === 0 && streamCompletionTokens === 0) {
+              const billable = billableUsage({
+                usage: streamUsage,
+                requestTokens: promptTokens,
+                outputLength: streamedLength,
+                cancelled,
+                failed,
+              });
+              if (billable.estimated) {
+                console.log(`[v1/chat] no usage from upstream (client disconnected: ${cancelled}); billing estimate in=${billable.inputTokens} out=${billable.outputTokens}`);
+              } else if (billable.inputTokens === 0 && billable.outputTokens === 0) {
                 console.warn(
                   `[v1/chat LEAK SUSPECT] settle 0/0 tokens after ${Date.now() - startedAt}ms — operator may be charged by upstream without user billing`,
                 );
@@ -649,16 +668,16 @@ async function handleChat(request: Request, live: LiveRequestContext) {
                 walletId: reservation.walletId,
                 reservedAmount: reservation.reservedAmount,
                 resolvedModel,
-                inputTokens: streamPromptTokens,
-                cachedInputTokens: streamUsage.prompt_tokens_details?.cached_tokens,
-                outputTokens: streamCompletionTokens,
+                inputTokens: billable.inputTokens,
+                cachedInputTokens: billable.cachedInputTokens,
+                outputTokens: billable.outputTokens,
                 requestMeta: buildMeta(200),
               });
 
               if (settleResult.ok) {
                 console.log(`[v1/chat] final billing: cost=${settleResult.billing.totalCost} IDR, refund=${settleResult.refunded ?? 0} IDR, balance=${settleResult.billing.remainingBalance} IDR`);
                 const billingComment = `: x_billing ${JSON.stringify(settleResult.billing)}\n`;
-                controller.enqueue(encoder.encode(billingComment));
+                if (!cancelled) controller.enqueue(encoder.encode(billingComment));
               } else {
                 console.error("[v1/chat] settlement failed:", settleResult.error);
               }
@@ -670,6 +689,12 @@ async function handleChat(request: Request, live: LiveRequestContext) {
                 // Controller may already be closed or errored.
               }
             }
+          },
+          // Client disconnected: stop the upstream generation. The pump above
+          // then ends and settles what was already used.
+          async cancel() {
+            cancelled = true;
+            await reader.cancel().catch(() => {});
           },
         });
 
@@ -717,11 +742,14 @@ async function handleChat(request: Request, live: LiveRequestContext) {
         }
       }
 
-      const promptTokensResp = data.usage?.prompt_tokens || 0;
-      const completionTokensResp = data.usage?.completion_tokens || 0;
+      const billable = billableUsage({
+        usage: data.usage ?? {},
+        requestTokens: promptTokens,
+        outputLength: outputLength(data.choices),
+      });
 
       // Settle the reservation against actual usage
-      if (promptTokensResp === 0 && completionTokensResp === 0) {
+      if (billable.inputTokens === 0 && billable.outputTokens === 0) {
         console.warn(
           `[v1/chat LEAK SUSPECT] non-stream settle 0/0 tokens after ${Date.now() - startedAt}ms — operator may be charged by upstream without user billing`,
         );
@@ -732,9 +760,9 @@ async function handleChat(request: Request, live: LiveRequestContext) {
         walletId: reservation.walletId,
         reservedAmount: reservation.reservedAmount,
         resolvedModel,
-        inputTokens: promptTokensResp,
-        cachedInputTokens: data.usage?.prompt_tokens_details?.cached_tokens,
-        outputTokens: completionTokensResp,
+        inputTokens: billable.inputTokens,
+        cachedInputTokens: billable.cachedInputTokens,
+        outputTokens: billable.outputTokens,
         requestMeta: buildMeta(200),
       });
 

@@ -5,9 +5,8 @@ import { prisma } from "@/app/lib/prisma";
 import {
   resolveMasterModel,
   ensureWallet,
-  estimatePromptTokens,
-  estimateMaxCost,
   estimateMinimumCost,
+  planCreditReservation,
   settleReservation,
   logNonBilledUsage,
   reserveCredits,
@@ -28,6 +27,7 @@ import {
   MASTER_API_URL,
   MASTER_API_KEY,
 } from "@/app/lib/constants";
+import { applyOutputCap, billableUsage, estimateRequestTokens, outputLength } from "@/app/lib/usage-estimate";
 import { resolveBackupUpstreams, isBackupFailoverStatus } from "@/app/lib/backup-routing";
 import { applySafetyIdentifier } from "@/app/lib/safety-identifier";
 import { logFailover } from "@/app/lib/failover-log";
@@ -196,7 +196,7 @@ async function handlePost(request: Request, live: LiveRequestContext) {
   }
 
   // 6. Estimate costs
-  const promptTokens = estimatePromptTokens(body.messages);
+  const promptTokens = estimateRequestTokens(body);
   const maxOutputTokens =
     typeof body.max_tokens === "number"
       ? body.max_tokens
@@ -225,7 +225,7 @@ async function handlePost(request: Request, live: LiveRequestContext) {
   }
 
   // 7. Reserve credits (atomic deduction before contacting provider)
-  const maxCost = estimateMaxCost({ resolvedModel, promptTokens, maxOutputTokens });
+  const { amount: maxCost, outputCap } = planCreditReservation({ resolvedModel, body, balance, promptTokens });
   console.log(`[api/dashboard/chat] estimated required balance: ${maxCost} IDR (current: ${balance} IDR)`);
 
   const reservation = await reserveCredits({
@@ -272,6 +272,11 @@ async function handlePost(request: Request, live: LiveRequestContext) {
   }
   // For backup routing, model + URL are re-set per attempt (one per upstream).
   body.model = useBackupUpstream ? backupUpstreams[0].upstreamModelId : resolvedModel.masterId;
+  // Saldo tipis: batasi panjang jawaban supaya biayanya tidak melebihi saldo.
+  if (outputCap !== null) {
+    applyOutputCap(body, outputCap);
+    console.log(`[api/dashboard/chat] output capped at ${outputCap} tokens by balance`);
+  }
   let upstreamUrl = useBackupUpstream
     ? `${backupUpstreams[0].url}/chat/completions`
     : `${MASTER_API_URL}/chat/completions`;
@@ -303,13 +308,7 @@ async function handlePost(request: Request, live: LiveRequestContext) {
   // the chunks back into a standard non-streaming JSON response for the
   // playground browser client (which expects a single JSON body).
   body.stream = true;
-  const existingStreamOptions = body.stream_options;
-  body.stream_options = {
-    ...(typeof existingStreamOptions === "object" && existingStreamOptions !== null
-      ? existingStreamOptions
-      : {}),
-    include_usage: true,
-  };
+  body.stream_options = { include_usage: true };
 
   // Each backup upstream uses a single dedicated key (no DB rotation), so
   // there is one attempt per backup upstream, in priority order. The env
@@ -448,8 +447,11 @@ async function handlePost(request: Request, live: LiveRequestContext) {
         return errorResponse("Upstream returned an invalid response", 502, "api_error");
       }
 
-      const inputTokens = data.usage?.prompt_tokens || 0;
-      const outputTokens = data.usage?.completion_tokens || 0;
+      const { inputTokens, cachedInputTokens, outputTokens } = billableUsage({
+        usage: data.usage ?? {},
+        requestTokens: promptTokens,
+        outputLength: outputLength(data.choices),
+      });
 
       // 9. Settle the reservation against actual usage
       const settleResult = await settleReservation({
@@ -459,7 +461,7 @@ async function handlePost(request: Request, live: LiveRequestContext) {
         reservedAmount: reservation.reservedAmount,
         resolvedModel,
         inputTokens,
-        cachedInputTokens: data.usage?.prompt_tokens_details?.cached_tokens,
+        cachedInputTokens,
         outputTokens,
         requestMeta: buildMeta(200),
       });
