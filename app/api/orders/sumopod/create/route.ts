@@ -10,6 +10,7 @@ import { checkOrderCreateLimit, orderCreateRateLimitResponse } from "@/app/lib/r
 import { getSiteUrl } from "@/app/lib/site";
 import { INVALID_WHATSAPP_ERROR } from "@/app/lib/whatsapp";
 import { resolveWhatsApp } from "@/app/lib/whatsapp-server";
+import { orderTerms, PLAN_EXTENSION } from "@/app/lib/unlimited";
 
 export async function POST(request: Request) {
   try {
@@ -48,14 +49,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Paket tidak ditemukan" }, { status: 404 });
     }
 
-    // Renew: perpanjang key paket lama (apiKeyId terisi sejak order dibuat).
-    // Tidak menerbitkan key baru, tapi tetap memeriksa & mengurangi stok
-    // seperti pembelian baru.
+    // Renew: perpanjang key lama (apiKeyId terisi sejak order dibuat), tanpa
+    // menerbitkan key baru. Paket token tetap memotong stok seperti pembelian
+    // baru, sedangkan plan memakai slot yang sudah ditempati.
     const renewApiKeyId =
       typeof body.renewApiKeyId === "string" && body.renewApiKeyId.trim()
         ? body.renewApiKeyId.trim()
         : null;
-    if (renewApiKeyId) {
+    const terms = orderTerms(pkg, !!renewApiKeyId);
+    const extending = terms.productType === PLAN_EXTENSION;
+    if (renewApiKeyId && !extending) {
       if (pkg.productType !== "TOKEN_PACKAGE") {
         return NextResponse.json(
           { success: false, error: "Hanya paket token yang bisa diperpanjang" },
@@ -71,7 +74,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: renewal.error }, { status: 400 });
       }
     }
-    if (pkg.stock <= 0) {
+    if (pkg.stock <= 0 && !extending) {
       return NextResponse.json({ success: false, error: "Stok habis" }, { status: 400 });
     }
 
@@ -85,14 +88,14 @@ export async function POST(request: Request) {
     const order = await createPackageOrder(pkg, {
       userId,
       packageId: body.packageId,
-      amount: pkg.price,
+      amount: terms.price,
       whatsapp,
       paymentMethod: "SUMOPOD",
       status: "PENDING",
       apiKeyId: renewApiKeyId,
-      productTypeSnapshot: pkg.productType,
+      productTypeSnapshot: terms.productType,
       tokenQuotaSnapshot: pkg.tokenQuota,
-      durationHoursSnapshot: pkg.durationDays * 24,
+      durationHoursSnapshot: terms.hours,
     });
     if (!order) return NextResponse.json({ success: false, error: "Stok habis atau paket berubah. Muat ulang halaman." }, { status: 409 });
 
@@ -105,7 +108,7 @@ export async function POST(request: Request) {
 
     const createResult = await createPayment({
       orderId: order.id,
-      amount: pkg.price,
+      amount: terms.price,
       expiresInHours: ORDER_PAYMENT_HOURS,
       successReturnUrl: `${getSiteUrl()}/dashboard${pkg.productType === "UNLIMITED" ? "/beli-plan" : ""}`,
       cancelReturnUrl: `${getSiteUrl()}${pkg.productType === "UNLIMITED" ? "/dashboard/beli-plan" : "/pricing"}`,

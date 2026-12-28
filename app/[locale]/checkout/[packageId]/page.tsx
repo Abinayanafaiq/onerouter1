@@ -1,4 +1,4 @@
-import { findUnpaidPackageOrder, hasCurrentPlan } from "@/app/lib/package-orders";
+import { findExtendablePlan, findUnpaidPackageOrder, hasCurrentPlan, hasPendingPlan } from "@/app/lib/package-orders";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { findPackage, PACKAGE_CRYPTO_ENABLED } from "@/app/lib/packages";
@@ -7,6 +7,7 @@ import { isSumopodConfigured } from "@/app/lib/sumopod";
 import { isBscConfigured } from "@/app/lib/crypto-bsc";
 import { getWalletBalance } from "@/app/lib/wallet";
 import { formatToks, idrToToks } from "@/app/lib/constants";
+import { extendedExpiry, formatPlanDate, orderTerms } from "@/app/lib/unlimited";
 import { redirect, Link } from "@/i18n/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { CheckoutForm } from "./form";
@@ -48,7 +49,15 @@ export default async function CheckoutPage({
   const isPlan = pkg.productType === "UNLIMITED";
   const userId = (session.user as { id?: string }).id;
 
-  if (isPlan && (!userId || renewKeyId || pkg.stock <= 0 || await hasCurrentPlan(prisma, userId))) {
+  // Perpanjangan plan: ?renew=<apiKeyId> menambah satu hari ke plan yang masih aktif.
+  const extension = isPlan && userId && renewKeyId
+    ? await findExtendablePlan(prisma, { userId, apiKeyId: renewKeyId, packageId })
+    : null;
+  const terms = orderTerms(pkg, !!extension);
+
+  if (isPlan && (!userId || (renewKeyId
+    ? !extension || await hasPendingPlan(prisma, userId)
+    : pkg.stock <= 0 || await hasCurrentPlan(prisma, userId)))) {
     redirect({ href: "/dashboard/beli-plan", locale });
     return null;
   }
@@ -63,7 +72,7 @@ export default async function CheckoutPage({
     tokenQuota: bigint;
     tokenUsed: bigint;
   } | null = null;
-  if (renewKeyId && userId) {
+  if (renewKeyId && userId && !isPlan) {
     const key = await prisma.apiKey.findUnique({
       where: { id: renewKeyId },
       select: {
@@ -140,10 +149,12 @@ export default async function CheckoutPage({
         </Link>
 
         <h1 className="gradient-text mt-4 text-3xl font-bold tracking-tight">
-          {isPlan ? "Checkout Plan Unlimited" : renewalKey ? "Perpanjang Paket" : "Checkout"}
+          {extension ? "Perpanjang Plan" : isPlan ? "Checkout Plan Unlimited" : renewalKey ? "Perpanjang Paket" : "Checkout"}
         </h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          {renewalKey
+          {extension
+            ? "Selesaikan pembayaran untuk menambah satu hari masa aktif."
+            : renewalKey
             ? "Selesaikan pembayaran untuk memperpanjang paket Anda."
             : "Selesaikan pembayaran untuk mengaktifkan paket Anda."}
         </p>
@@ -157,17 +168,17 @@ export default async function CheckoutPage({
           />
           <div className="flex items-start justify-between gap-4">
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-accent">Paket</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-accent">{isPlan ? "Plan" : "Paket"}</div>
               <div className="mt-1 text-lg font-bold tracking-tight">{pkg.name}</div>
             </div>
             <div className="text-right">
               <div className="text-[11px] text-muted-foreground">Total</div>
               <div className="gradient-text-accent mt-0.5 text-2xl font-bold tracking-tight">
-                Rp{pkg.price.toLocaleString("id-ID")}
+                Rp{terms.price.toLocaleString("id-ID")}
               </div>
-              {pkg.toksPrice != null && pkg.toksPrice > 0 && (
+              {terms.toksPrice != null && terms.toksPrice > 0 && (
                 <div className="mt-0.5 text-[11px] font-medium text-accent">
-                  atau {formatToks(pkg.toksPrice)}
+                  atau {formatToks(terms.toksPrice)}
                 </div>
               )}
             </div>
@@ -179,12 +190,21 @@ export default async function CheckoutPage({
               <div className="mt-0.5 text-base font-bold">{isPlan ? "Unlimited" : tokenJt + " Jt"}</div>
             </div>
             <div className="rounded-xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-3">
-              <div className="text-[11px] text-muted-foreground">Masa Aktif</div>
-              <div className="mt-0.5 text-base font-bold">{pkg.durationDays} Hari</div>
+              <div className="text-[11px] text-muted-foreground">{extension ? "Tambahan" : "Masa Aktif"}</div>
+              <div className="mt-0.5 text-base font-bold">{extension ? "+" : ""}{terms.hours / 24} Hari</div>
             </div>
           </div>
 
-          {isPlan && (
+          {extension && (
+            <div className="mt-3.5 space-y-1 rounded-xl border border-accent/25 bg-accent/[0.07] px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
+              <p>
+                Aktif sampai <span className="text-foreground">{formatPlanDate(extension.expiresAt)}</span>{" "}
+                → jadi <span className="font-semibold text-accent">{formatPlanDate(extendedExpiry(extension.expiresAt, terms.hours, new Date()))}</span>
+              </p>
+              <p>API key Anda tidak berubah (<code className="font-mono">••••{extension.last4 || "••••"}</code>).</p>
+            </div>
+          )}
+          {isPlan && !extension && (
             <p className="mt-3 text-sm text-zinc-200">
               Maksimal {pkg.concurrency} request bersamaan per akun untuk plan ini.
               Masa aktif dimulai setelah pembayaran dikonfirmasi. Tanpa perpanjangan otomatis.
@@ -244,6 +264,7 @@ export default async function CheckoutPage({
             <p className="text-xs text-muted-foreground">
               {renewalKey
                 ? "Kuota kembali penuh & masa aktif diperpanjang otomatis setelah pembayaran terkonfirmasi."
+                : extension ? "Masa aktif bertambah otomatis setelah pembayaran terkonfirmasi."
                 : isPlan ? "Kunci API akan muncul di Beli Plan." : "API key & kuota otomatis aktif setelah pembayaran terkonfirmasi."}
             </p>
           </div>
@@ -256,14 +277,14 @@ export default async function CheckoutPage({
           <CheckoutForm
             isPlan={isPlan}
             packageId={packageId}
-            amount={pkg.price}
-            toksPrice={pkg.toksPrice}
+            amount={terms.price}
+            toksPrice={terms.toksPrice}
             toksBalance={toksBalance}
             chains={[...CRYPTO_CHAINS]}
             btcpayConfigured={PACKAGE_CRYPTO_ENABLED && isBtcpayConfigured()}
             sumopodConfigured={sumopodConfigured}
             bscConfigured={PACKAGE_CRYPTO_ENABLED && bscConfigured}
-            renewApiKeyId={renewalKey?.id ?? null}
+            renewApiKeyId={extension ? renewKeyId : renewalKey?.id ?? null}
             savedWhatsapp={savedWhatsapp}
             unpaidOrder={unpaidOrder && { id: unpaidOrder.id, name: unpaidOrder.package.name }}
           />

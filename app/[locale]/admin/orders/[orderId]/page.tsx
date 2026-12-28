@@ -1,6 +1,6 @@
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
-import { formatPlanDate, UNLIMITED } from "@/app/lib/unlimited";
+import { formatPlanDate, PLAN_EXTENSION, UNLIMITED } from "@/app/lib/unlimited";
 import { notFound } from "next/navigation";
 import OrderActions from "./actions";
 
@@ -16,7 +16,9 @@ export default async function AdminOrderDetailPage({
     include: { user: true, package: true, apiKey: true },
   });
   if (!order) notFound();
-  const removedAt = order.productTypeSnapshot === UNLIMITED && order.apiKey?.deletedAt;
+  const extension = order.productTypeSnapshot === PLAN_EXTENSION;
+  const isPlan = extension || order.productTypeSnapshot === UNLIMITED;
+  const removedAt = isPlan && order.apiKey?.deletedAt;
 
   const Row = ({ label, value }: { label: string; value: React.ReactNode }) => (
     <div className="p-3 flex justify-between border-b border-neutral-800 last:border-0">
@@ -35,7 +37,7 @@ export default async function AdminOrderDetailPage({
       <div className="border border-neutral-800 rounded-lg bg-neutral-900">
         <Row label="User" value={order.user.email} />
         {order.whatsapp && <Row label="WhatsApp" value={order.whatsapp} />}
-        <Row label="Paket" value={order.package.name} />
+        <Row label="Paket" value={(extension ? "Perpanjangan " : "") + order.package.name} />
         <Row label="Harga" value={`Rp${order.amount.toLocaleString("id-ID")}`} />
         <Row label="Metode" value={order.paymentMethod} />
         {order.cryptoChain && <Row label="Chain" value={order.cryptoChain} />}
@@ -78,7 +80,7 @@ export default async function AdminOrderDetailPage({
         />
         <Row label="Dibuat" value={order.createdAt.toLocaleString("id-ID")} />
         {removedAt ? <Row label="Plan dihapus" value={formatPlanDate(removedAt)} /> : order.expiresAt && <Row label="Berakhir" value={
-          order.productTypeSnapshot === UNLIMITED
+          isPlan
             ? formatPlanDate(order.expiresAt)
             : order.expiresAt.toLocaleDateString("id-ID")
         } />}

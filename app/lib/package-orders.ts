@@ -1,23 +1,20 @@
 import type { Package, Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { WALLET_TOPUP_PACKAGE_ID } from "./order-approval";
-import { UNLIMITED } from "./unlimited";
-import { lockPlanSlots, savePlanCapacity } from "./plan-stock";
+import { PLAN_EXTENSION, UNLIMITED } from "./unlimited";
+import { lockPlanOwner, lockPlanSlots, savePlanCapacity } from "./plan-stock";
 import { payableOrders } from "./pending-expiry";
 
 export const PLAN_EXISTS = "Anda sudah memiliki plan aktif atau pesanan plan yang menunggu pembayaran.";
 export const PENDING_EXISTS = "Kamu masih punya pesanan paket yang belum dibayar. Bayar atau batalkan dulu pesanan itu.";
 
+export const PLAN_PENDING = "Kamu masih punya pesanan plan yang belum dibayar. Bayar atau batalkan dulu pesanan itu.";
+export const PLAN_NOT_EXTENDABLE = "Plan ini sudah berakhir atau tidak bisa diperpanjang. Muat ulang halaman Beli Plan.";
+const CONFLICTS = [PLAN_EXISTS, PENDING_EXISTS, PLAN_PENDING, PLAN_NOT_EXTENDABLE];
+
 /** Penolakan yang bisa diselesaikan pembeli sendiri, bukan kesalahan server. */
 export function isOrderConflict(e: unknown): e is Error {
-  return e instanceof Error && (e.message === PLAN_EXISTS || e.message === PENDING_EXISTS);
-}
-
-// Kunci baris pemilik, bukan produk. Dua checkout untuk plan atau paket berbeda
-// dari akun yang sama tetap harus antre. Persetujuan mengubah status
-// dan memasang apiKeyId dalam satu transaksi sehingga tidak ada celah.
-export async function lockPlanOwner(tx: Prisma.TransactionClient, userId: string) {
-  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+  return e instanceof Error && CONFLICTS.includes(e.message);
 }
 
 export async function ensureSinglePlan(tx: Prisma.TransactionClient, userId: string, extendingOrderId?: string) {
@@ -28,15 +25,49 @@ export async function ensureSinglePlan(tx: Prisma.TransactionClient, userId: str
 export async function hasCurrentPlan(tx: Prisma.TransactionClient, userId: string, extendingOrderId?: string) {
   return !!(await tx.order.findFirst({
     where: {
-      userId, productTypeSnapshot: UNLIMITED,
+      userId,
       ...(extendingOrderId && { id: { not: extendingOrderId } }),
       OR: [
-        { status: "PENDING" },
-        { status: "APPROVED", apiKey: { deletedAt: null, expiresAt: { gt: new Date() } } },
+        // Perpanjangan yang belum dibayar bisa menghidupkan plan lama, jadi ikut
+        // menahan pembelian baru. Perpanjangan oleh admin tidak terhalang.
+        { status: "PENDING", productTypeSnapshot: extendingOrderId ? UNLIMITED : { in: [UNLIMITED, PLAN_EXTENSION] } },
+        { status: "APPROVED", productTypeSnapshot: UNLIMITED, apiKey: { deletedAt: null, expiresAt: { gt: new Date() } } },
       ],
     },
     select: { id: true },
   }));
+}
+
+/** Pembelian atau perpanjangan plan yang masih menunggu dibayar. */
+export async function hasPendingPlan(tx: Prisma.TransactionClient, userId: string) {
+  return !!(await tx.order.findFirst({
+    where: { userId, status: "PENDING", productTypeSnapshot: { in: [UNLIMITED, PLAN_EXTENSION] } },
+    select: { id: true },
+  }));
+}
+
+type PlanKey = { userId: string; apiKeyId: string; packageId: string };
+
+/** Plan yang dibeli sendiri oleh akun ini dan masih berjalan. */
+export async function findExtendablePlan(tx: Prisma.TransactionClient, { userId, apiKeyId, packageId }: PlanKey) {
+  const order = await tx.order.findFirst({
+    where: {
+      userId, packageId, status: "APPROVED", productTypeSnapshot: UNLIMITED, paymentMethod: { not: "ADMIN_GRANT" },
+      apiKey: {
+        id: apiKeyId, userId, billingMode: UNLIMITED,
+        deletedAt: null, enabled: true, isActive: true, expiresAt: { gt: new Date() },
+      },
+    },
+    select: { apiKey: { select: { last4: true, expiresAt: true } } },
+  });
+  return order?.apiKey?.expiresAt ? { last4: order.apiKey.last4, expiresAt: order.apiKey.expiresAt } : null;
+}
+
+// Perpanjangan memakai slot yang sudah ditempati, jadi stok tidak dipotong.
+export async function ensurePlanExtension(tx: Prisma.TransactionClient, plan: PlanKey) {
+  await lockPlanOwner(tx, plan.userId);
+  if (await hasPendingPlan(tx, plan.userId)) throw new Error(PLAN_PENDING);
+  if (!(await findExtendablePlan(tx, plan))) throw new Error(PLAN_NOT_EXTENDABLE);
 }
 
 // Order paket (bukan plan) yang masih menunggu dibayar. Satu akun hanya boleh
@@ -46,7 +77,7 @@ export function findUnpaidPackageOrder(tx: Prisma.TransactionClient, userId: str
     where: {
       ...payableOrders(), userId,
       packageId: { not: WALLET_TOPUP_PACKAGE_ID },
-      productTypeSnapshot: { not: UNLIMITED },
+      productTypeSnapshot: { notIn: [UNLIMITED, PLAN_EXTENSION] },
     },
     orderBy: { createdAt: "desc" },
     select: { id: true, package: { select: { name: true } } },
@@ -70,6 +101,10 @@ export async function claimStock(tx: Prisma.TransactionClient, pkg: Package) {
 
 export function createPackageOrder(pkg: Package, data: Prisma.OrderUncheckedCreateInput) {
   return prisma.$transaction(async tx => {
+    if (data.productTypeSnapshot === PLAN_EXTENSION) {
+      await ensurePlanExtension(tx, { userId: data.userId, apiKeyId: data.apiKeyId ?? "", packageId: pkg.id });
+      return tx.order.create({ data });
+    }
     if (pkg.productType === UNLIMITED) await ensureSinglePlan(tx, data.userId);
     else {
       await lockPlanOwner(tx, data.userId);
@@ -91,11 +126,11 @@ export async function cancelPending(
     const changed = await tx.order.updateManyAndReturn({
       where: { ...where, status: "PENDING" },
       data: { status, adminNote },
-      select: { packageId: true, paymentMethod: true },
+      select: { packageId: true, paymentMethod: true, productTypeSnapshot: true },
     });
     const counts = new Map<string, number>();
-    for (const { packageId, paymentMethod } of changed) {
-      if (packageId !== WALLET_TOPUP_PACKAGE_ID && paymentMethod !== "ADMIN_GRANT") counts.set(packageId, (counts.get(packageId) ?? 0) + 1);
+    for (const { packageId, paymentMethod, productTypeSnapshot } of changed) {
+      if (packageId !== WALLET_TOPUP_PACKAGE_ID && paymentMethod !== "ADMIN_GRANT" && productTypeSnapshot !== PLAN_EXTENSION) counts.set(packageId, (counts.get(packageId) ?? 0) + 1);
     }
     for (const [id, increment] of [...counts].sort()) {
       await tx.package.update({ where: { id }, data: { stock: { increment } } });

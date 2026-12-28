@@ -407,7 +407,7 @@
     "paused": "Disabled",
     "expired": "Expired",
     "unavailable": "Unavailable",
-    "rule": "One Unlimited plan per account. You can buy another when your current plan expires.",
+    "rule": "One Unlimited plan per account. You can extend it one day at a time, or buy a new plan after it expires.",
     "waiting": "Your plan payment is pending. You can place a new order if this one is cancelled.",
     "history": "Purchase history",
     "invoice": "Invoice",
@@ -446,7 +446,11 @@
     "setupCopyThree": "Copy all three",
     "setupCopyAll": "Copy all",
     "setupCopied": "Copied",
-    "setupFailed": "Copy failed"
+    "setupFailed": "Copy failed",
+    "extend": "Extend by 1 day",
+    "extendPrice": "{price} per day",
+    "extendUntil": "Active until {date}",
+    "extendOrder": "{name} extension"
   },
   "PendingOrder": {
     "title": "You still have an unpaid order",
@@ -1337,6 +1341,7 @@
     "note": "This invoice is generated automatically and is valid without a signature.",
     "link": "Invoice",
     "listTitle": "Top-up invoices",
-    "listEmpty": "No paid top-ups yet."
+    "listEmpty": "No paid top-ups yet.",
+    "extension": "Plan extension"
   }
 }

@@ -4,6 +4,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { APP_NAME } from "@/app/lib/constants";
+import { PLAN_EXTENSION, UNLIMITED } from "@/app/lib/unlimited";
 import { WALLET_TOPUP_PACKAGE_ID } from "@/app/lib/order-approval";
 import { Link, redirect } from "@/i18n/navigation";
 import { PrintButton } from "./print-button";
@@ -60,7 +61,8 @@ export default async function InvoicePage({
 
   const details: string[] = [];
   if (!isTopUp) {
-    if (order.productTypeSnapshot === "UNLIMITED") details.push("Unlimited");
+    if (order.productTypeSnapshot === UNLIMITED) details.push("Unlimited");
+    if (order.productTypeSnapshot === PLAN_EXTENSION) details.push(t("extension"));
     const quota = order.tokenQuotaSnapshot ?? order.package.tokenQuota;
     if (quota > BigInt(0)) details.push(t("quota", { tokens: Number(quota).toLocaleString(locale) }));
     const hours = order.durationHoursSnapshot ?? order.package.durationDays * 24;

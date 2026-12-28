@@ -1,6 +1,7 @@
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
 import { Link } from "@/i18n/navigation";
+import { PLAN_EXTENSION } from "@/app/lib/unlimited";
 import { canAdminCancel, PAID_LATE } from "@/app/lib/pending-expiry";
 import { CancelOrder } from "./cancel-order";
 
@@ -25,7 +26,7 @@ export default async function AdminOrdersPage() {
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-medium text-sm text-neutral-200">{o.user.email}</span>
                 <span className="text-sm text-neutral-500">·</span>
-                <span className="text-sm text-neutral-300">{o.package.name}</span>
+                <span className="text-sm text-neutral-300">{o.productTypeSnapshot === PLAN_EXTENSION && "Perpanjangan "}{o.package.name}</span>
                 <StatusPill status={o.status} />
                 {o.adminNote?.startsWith(PAID_LATE) && (
                   <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] font-medium text-red-400">Sudah dibayar, perlu ditindak</span>

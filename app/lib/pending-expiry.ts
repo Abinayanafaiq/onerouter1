@@ -65,7 +65,7 @@ export function expiredOrders(now = Date.now()): Prisma.OrderWhereInput {
     AND: [
       {
         OR: [
-          { productTypeSnapshot: "UNLIMITED" },
+          { productTypeSnapshot: { in: ["UNLIMITED", "UNLIMITED_EXTEND"] } },
           { productTypeSnapshot: { not: null }, createdAt: { gte: new Date(now - PACKAGE_CLEANUP_MS) } },
         ],
       },

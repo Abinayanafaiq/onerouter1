@@ -407,7 +407,7 @@
     "paused": "Nonaktif",
     "expired": "Kedaluwarsa",
     "unavailable": "Tidak tersedia",
-    "rule": "Satu plan aktif per akun. Kamu bisa membeli lagi setelah masa aktif berakhir.",
+    "rule": "Satu plan aktif per akun. Kamu bisa memperpanjangnya per hari, atau membeli plan baru setelah masa aktif berakhir.",
     "waiting": "Pembayaran plan sedang menunggu konfirmasi. Kamu bisa memesan lagi jika pesanan ini batal.",
     "history": "Riwayat pembelian",
     "invoice": "Faktur",
@@ -446,7 +446,11 @@
     "setupCopyThree": "Salin ketiganya",
     "setupCopyAll": "Salin semua",
     "setupCopied": "Tersalin",
-    "setupFailed": "Gagal menyalin"
+    "setupFailed": "Gagal menyalin",
+    "extend": "Perpanjang 1 hari",
+    "extendPrice": "{price} per hari",
+    "extendUntil": "Jadi sampai {date}",
+    "extendOrder": "Perpanjangan {name}"
   },
   "PendingOrder": {
     "title": "Kamu masih punya pesanan yang belum dibayar",
@@ -1337,6 +1341,7 @@
     "note": "Invoice ini dibuat otomatis dan sah tanpa tanda tangan.",
     "link": "Invoice",
     "listTitle": "Invoice top up",
-    "listEmpty": "Belum ada top up yang lunas."
+    "listEmpty": "Belum ada top up yang lunas.",
+    "extension": "Perpanjangan plan"
   }
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extendedExpiry, extensionHours, hasPlanAccess, rentalSlots, validConcurrency, usageAccumulator } from "../app/lib/unlimited.ts";
+import { extendedExpiry, extensionHours, hasPlanAccess, orderTerms, rentalSlots, validConcurrency, usageAccumulator } from "../app/lib/unlimited.ts";
 
 test("dua slot kembali sesuai jumlah masa sewa yang berakhir", () => {
   assert.equal(rentalSlots(0, "2", 2, 0).available, 0);
@@ -84,4 +84,14 @@ test("usage yang tidak ada atau tidak valid tidak diganti estimasi", () => {
     usage.add(value);
     assert.equal(usage.total(), 0);
   }
+});
+
+test("perpanjangan plan selalu satu hari, plan yang lebih panjang dihitung harga per harinya", () => {
+  const plan = (durationDays, price, toksPrice = null) => ({ productType: "UNLIMITED", durationDays, price, toksPrice });
+  assert.deepEqual(orderTerms(plan(1, 15_000, 15), true), { productType: "UNLIMITED_EXTEND", price: 15_000, toksPrice: 15, hours: 24 });
+  assert.deepEqual(orderTerms(plan(1, 9_950), true), { productType: "UNLIMITED_EXTEND", price: 9_950, toksPrice: null, hours: 24 });
+  assert.deepEqual(orderTerms(plan(7, 50_000, 50), true), { productType: "UNLIMITED_EXTEND", price: 7_200, toksPrice: 8, hours: 24 });
+  assert.deepEqual(orderTerms(plan(7, 50_000, 50), false), { productType: "UNLIMITED", price: 50_000, toksPrice: 50, hours: 168 });
+  const paket = { productType: "TOKEN_PACKAGE", durationDays: 5, price: 9_000, toksPrice: null };
+  assert.deepEqual(orderTerms(paket, true), { productType: "TOKEN_PACKAGE", price: 9_000, toksPrice: null, hours: 120 });
 });

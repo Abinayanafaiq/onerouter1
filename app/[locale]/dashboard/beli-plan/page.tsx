@@ -3,7 +3,7 @@ import { Link } from "@/i18n/navigation";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { API_BASE_URL } from "@/app/lib/site";
-import { UNLIMITED, hasPlanAccess } from "@/app/lib/unlimited";
+import { PLAN_EXTENSION, UNLIMITED, extendedExpiry, hasPlanAccess, orderTerms } from "@/app/lib/unlimited";
 import { planLimits } from "@/app/lib/plan-settings";
 import { planSlots } from "@/app/lib/plan-stock";
 import { canBuyerCancel } from "@/app/lib/pending-expiry";
@@ -37,18 +37,21 @@ export default async function BuyPlanPage() {
       select: {
         id: true, key: true, last4: true, name: true, createdAt: true, expiresAt: true, tokenUsed: true,
         allowedModels: true, enabled: true, isActive: true, deletedAt: true,
-        orders: { where: { status: "APPROVED" }, take: 1, select: { packageId: true, amount: true } },
+        orders: {
+          where: { status: "APPROVED" },
+          select: { packageId: true, amount: true, paymentMethod: true, productTypeSnapshot: true },
+        },
       },
     }),
     prisma.order.findMany({
-      where: { userId, productTypeSnapshot: UNLIMITED },
+      where: { userId, productTypeSnapshot: { in: [UNLIMITED, PLAN_EXTENSION] } },
       orderBy: { createdAt: "desc" }, take: 20,
-      select: { id: true, amount: true, status: true, createdAt: true, package: { select: { name: true } } },
+      select: { id: true, amount: true, status: true, createdAt: true, productTypeSnapshot: true, package: { select: { name: true } } },
     }),
     prisma.packageModel.findMany({ where: { enabled: true }, select: { modelId: true, name: true } }),
     prisma.order.findFirst({
-      where: { userId, status: "PENDING", productTypeSnapshot: UNLIMITED },
-      select: { id: true, status: true, paymentMethod: true, package: { select: { name: true } } },
+      where: { userId, status: "PENDING", productTypeSnapshot: { in: [UNLIMITED, PLAN_EXTENSION] } },
+      select: { id: true, status: true, paymentMethod: true, productTypeSnapshot: true, package: { select: { name: true } } },
     }),
   ]);
   const names = new Map(models.map(m => [m.modelId, m.name]));
@@ -64,6 +67,17 @@ export default async function BuyPlanPage() {
   const base = API_BASE_URL + "/package";
   const date = (v: Date) => v.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }) + " WIB";
   const rupiah = (v: number) => "Rp" + v.toLocaleString("id-ID");
+  const orderName = (o: { productTypeSnapshot: string | null; package: { name: string } }) =>
+    o.productTypeSnapshot === PLAN_EXTENSION ? t("extendOrder", { name: o.package.name }) : o.package.name;
+  // Satu key bisa punya beberapa order: pembelian pertama dan perpanjangannya.
+  const paid = (k: typeof keys[number]) => k.orders.reduce((sum, o) => sum + o.amount, 0);
+  const extendOffer = (k: typeof keys[number]) => {
+    const bought = k.orders.find(o => o.productTypeSnapshot === UNLIMITED && o.paymentMethod !== "ADMIN_GRANT");
+    const plan = plans.find(p => p.id === bought?.packageId);
+    if (!plan || pending || !k.expiresAt || !limits.has(plan.id) || !plan.allowedModels.every(id => names.has(id))) return null;
+    const terms = orderTerms(plan, true);
+    return { ...terms, href: `/checkout/${plan.id}?renew=${k.id}`, until: date(extendedExpiry(k.expiresAt, terms.hours, now)) };
+  };
   const modelTitle = (modelIds: string[]) => {
     const [first] = modelIds;
     if (modelIds.length !== 1) return t("modelCount", { count: modelIds.length });
@@ -89,13 +103,13 @@ export default async function BuyPlanPage() {
   // Kartu pamer memakai data yang sudah dibaca di atas, tanpa query tambahan.
   const showUsage = (k: typeof keys[number], compact = false) => {
     const tokens = Number(k.tokenUsed);
-    const price = k.orders[0]?.amount ?? 0;
+    const price = paid(k);
     if (tokens < usageTarget(price)) return null;
     const end = k.expiresAt && k.expiresAt < now ? k.expiresAt : now;
     return <ShowUsage key={tokens} tokens={tokens} price={price} hours={usageHours(k.createdAt, end)} model={modelTitle(k.allowedModels)} compact={compact} />;
   };
   const lockedUsage = (k: typeof keys[number]) => {
-    const target = usageTarget(k.orders[0]?.amount ?? 0);
+    const target = usageTarget(paid(k));
     const percent = Math.min(100, (Number(k.tokenUsed) / target) * 100);
     const tokens = t("cardMillion", { value: (target / 1_000_000).toLocaleString(locale, { maximumFractionDigits: 1 }) });
     return (
@@ -121,13 +135,14 @@ export default async function BuyPlanPage() {
         <p className="mt-2 text-sm leading-relaxed text-zinc-400 sm:text-[15px]">{t("subtitle")}</p>
       </header>
       {pending && (canBuyerCancel(pending)
-        ? <PendingOrder orderId={pending.id} name={pending.package.name} />
+        ? <PendingOrder orderId={pending.id} name={orderName(pending)} />
         : <p role="status" className="rounded-xl bg-amber-300/10 p-4 text-sm text-amber-200">{t("waiting")}</p>)}
       {active.length > 0 && (
         <section className="space-y-3">
           <h2 className="text-xl font-semibold tracking-tight">{t("mine")}</h2>
           {active.map(k => {
             const limit = limits.get(k.orders[0]?.packageId);
+            const extend = extendOffer(k);
             return (
               <div key={k.id} className="@container">
                 <article className="grid overflow-hidden rounded-[20px] bg-[#151518] ring-1 ring-white/10 @min-[760px]:grid-cols-2">
@@ -139,6 +154,17 @@ export default async function BuyPlanPage() {
                       </p>
                     </div>
                     {k.expiresAt && <PlanTime start={k.createdAt.getTime()} end={k.expiresAt.getTime()} serverNow={now.getTime()} until={date(k.expiresAt)} />}
+                    {extend && (
+                      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl bg-[#1f1f24] p-3.5">
+                        <div className="min-w-0 flex-auto">
+                          <p className="text-sm font-semibold">{t("extendPrice", { price: rupiah(extend.price) })}</p>
+                          <p className="mt-0.5 text-[13px] leading-relaxed text-zinc-400">{t("extendUntil", { date: extend.until })}</p>
+                        </div>
+                        <Link href={extend.href} className="flex min-h-11 flex-auto items-center justify-center rounded-[10px] bg-[#ffb17d] px-4 text-sm font-semibold text-[#281709] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffb17d]">
+                          {t("extend")}
+                        </Link>
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center gap-x-9 gap-y-4">
                       <div>
                         <p className="text-2xl leading-tight font-semibold tracking-[-0.035em]">{k.tokenUsed.toLocaleString(locale)}</p>
@@ -183,7 +209,7 @@ export default async function BuyPlanPage() {
             <Icon name="down" className="ml-auto size-5 text-zinc-400 group-open:rotate-180" />
           </summary>
           {orders.map(o => <div key={o.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 py-3 text-sm">
-            <div className="min-w-0 flex-1 basis-48"><p className="break-all">{o.package.name}</p><p className="text-xs text-zinc-400">{date(o.createdAt)}</p></div>
+            <div className="min-w-0 flex-1 basis-48"><p className="break-all">{orderName(o)}</p><p className="text-xs text-zinc-400">{date(o.createdAt)}</p></div>
             <span>{rupiah(o.amount)}</span>
             <span className="text-zinc-400">{status[o.status as keyof typeof status] ?? o.status}</span>
             {o.status === "APPROVED" && <Link className="text-[#ffb380] hover:underline" href={"/invoice/" + o.id}>{t("invoice")}</Link>}

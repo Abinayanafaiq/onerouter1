@@ -2,6 +2,8 @@ import { prisma } from "./prisma";
 import { Prisma } from "@prisma/client";
 import { generateApiKey } from "./apikey";
 import { WALLET_TX_TYPES } from "./wallet";
+import { lockPlanOwner } from "./plan-stock";
+import { extendedExpiry, PLAN_EXTENSION, UNLIMITED } from "./unlimited";
 
 export const WALLET_TOPUP_PACKAGE_ID = "wallet-topup";
 
@@ -55,7 +57,10 @@ export async function approvePaidOrder(
     const now = new Date();
     const isWalletTopUp = order.packageId === WALLET_TOPUP_PACKAGE_ID;
     const isPlan = pkg.productType === "UNLIMITED";
-    if ((order.productTypeSnapshot === "UNLIMITED") !== isPlan ||
+    const isExtension = order.productTypeSnapshot === PLAN_EXTENSION;
+    if (isExtension
+      ? !isPlan || !order.apiKeyId
+      : (order.productTypeSnapshot === UNLIMITED) !== isPlan ||
         (isPlan && (order.apiKeyId || !pkg.allowedModels.length || isWalletTopUp))) {
       return { ok: false, error: "Konfigurasi plan tidak valid" };
     }
@@ -74,9 +79,13 @@ export async function approvePaidOrder(
     const quota = order.tokenQuotaSnapshot ?? pkg.tokenQuota;
     const durationHours = order.durationHoursSnapshot ?? pkg.durationDays * 24;
     const expiresAt = new Date(now.getTime() + durationHours * 60 * 60 * 1000);
-    const generated = isWalletTopUp || isRenewal ? null : generateApiKey();
+    const generated = isWalletTopUp || isRenewal || isExtension ? null : generateApiKey();
 
     const result = await prisma.$transaction(async (tx) => {
+      // Kunci pemilik lebih dulu, sama seperti perpanjangan dan penghapusan oleh
+      // admin, supaya keduanya antre dan masa aktif tidak saling menimpa.
+      if (isExtension) await lockPlanOwner(tx, order.userId);
+
       // 1. Idempotency guard: claim the order. Only one caller can flip
       //    PENDING -> APPROVED; concurrent/duplicate calls get count === 0.
       const claim = await tx.order.updateMany({
@@ -93,6 +102,34 @@ export async function approvePaidOrder(
       if (claim.count === 0) {
         console.log(`[approvePaidOrder] lost idempotency race, already claimed: ${orderId}`);
         return { alreadyProcessed: true as const, newBalance: null };
+      }
+
+      // PERPANJANG PLAN: tambah waktu di key yang sama, dihitung dari akhir masa
+      // aktif. Kalau plan keburu habis sebelum dibayar, dihitung dari sekarang.
+      if (isExtension && order.apiKeyId) {
+        const existing = await tx.apiKey.findUnique({ where: { id: order.apiKeyId } });
+        if (!existing || existing.userId !== order.userId || existing.billingMode !== UNLIMITED) {
+          throw new Error("Extension target key is invalid");
+        }
+        const extendedTo = extendedExpiry(existing.expiresAt ?? now, durationHours, now);
+        await tx.apiKey.update({
+          where: { id: existing.id },
+          data: {
+            expiresAt: extendedTo,
+            // Key plan yang sudah habis bisa dihapus pemiliknya selagi order ini
+            // menunggu dibayar. Order sudah dibayar, jadi pulihkan key-nya.
+            ...(existing.deletedAt ? { deletedAt: null, enabled: true, isActive: true } : {}),
+          },
+        });
+        await tx.order.update({
+          where: { id: order.id },
+          data: { expiresAt: extendedTo, adminNote: `Plan diperpanjang ${durationHours} jam via ${paymentMethodLabel}` },
+        });
+        await tx.order.updateMany({
+          where: { apiKeyId: existing.id, status: "APPROVED", productTypeSnapshot: UNLIMITED },
+          data: { expiresAt: extendedTo },
+        });
+        return { alreadyProcessed: false as const, newBalance: null };
       }
 
       // Token packages grant quota only. They must never credit the PAYG wallet.

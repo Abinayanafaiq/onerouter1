@@ -302,7 +302,9 @@ export function CheckoutForm({
         </div>
         <h2 className="gradient-text mt-4 text-xl font-bold tracking-tight">Pembayaran Berhasil</h2>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          {renewApiKeyId
+          {isPlan && renewApiKeyId
+            ? "Plan bertambah satu hari pada API key Anda yang sama."
+            : renewApiKeyId
             ? "Paket berhasil diperpanjang — kuota kembali penuh & masa aktif diperpanjang pada API key Anda yang sama."
             : "API key telah dibuat dan siap dipakai."}
         </p>
@@ -455,7 +457,9 @@ export function CheckoutForm({
       {method === "TOKS" && toksEnabled && toksPrice != null && (
         <div className="glass rounded-2xl p-5 space-y-4">
           <p className="text-sm text-muted-foreground">
-            {renewApiKeyId
+            {isPlan && renewApiKeyId
+              ? "Bayar instan memakai saldo TOKS. Masa aktif plan langsung bertambah satu hari."
+              : renewApiKeyId
               ? "Bayar instan memakai saldo TOKS. Kuota diisi ulang penuh & masa aktif diperpanjang pada API key Anda yang sekarang."
               : "Bayar instan memakai saldo TOKS — API key langsung aktif tanpa menunggu konfirmasi pembayaran."}
           </p>
@@ -704,7 +708,9 @@ export function CheckoutForm({
           ) : (
             <>
               <p className="text-sm text-muted-foreground">
-                {renewApiKeyId
+                {isPlan && renewApiKeyId
+                  ? "Bayar via QRIS. Setelah pembayaran terkonfirmasi, masa aktif plan bertambah satu hari."
+                  : renewApiKeyId
                   ? "Bayar via QRIS. Setelah pembayaran terkonfirmasi, kuota diisi ulang penuh & masa aktif diperpanjang pada API key Anda yang sekarang. Sisa kuota lama hangus."
                   : "Bayar via QRIS. Setelah pembayaran terkonfirmasi, API key otomatis dibuat."}
               </p>

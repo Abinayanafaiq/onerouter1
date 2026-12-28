@@ -1,4 +1,4 @@
-import { claimStock, ensureSinglePlan, PLAN_EXISTS } from "@/app/lib/package-orders";
+import { claimStock, ensurePlanExtension, ensureSinglePlan, isOrderConflict } from "@/app/lib/package-orders";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { auth } from "@/app/lib/auth";
@@ -11,6 +11,7 @@ import { toksToIdr, formatToks } from "@/app/lib/constants";
 import { WALLET_TX_TYPES } from "@/app/lib/wallet";
 import { INVALID_WHATSAPP_ERROR } from "@/app/lib/whatsapp";
 import { resolveWhatsApp } from "@/app/lib/whatsapp-server";
+import { orderTerms, PLAN_EXTENSION } from "@/app/lib/unlimited";
 
 export const dynamic = "force-dynamic";
 
@@ -56,14 +57,16 @@ export async function POST(request: Request) {
       );
     }
 
-    // Renew: perpanjang key paket lama (apiKeyId terisi sejak order dibuat).
-    // Tidak menerbitkan key baru, tapi tetap memeriksa & mengurangi stok
-    // seperti pembelian baru.
+    // Renew: perpanjang key lama (apiKeyId terisi sejak order dibuat), tanpa
+    // menerbitkan key baru. Paket token tetap memotong stok seperti pembelian
+    // baru, sedangkan plan memakai slot yang sudah ditempati.
     const renewApiKeyId =
       typeof body.renewApiKeyId === "string" && body.renewApiKeyId.trim()
         ? body.renewApiKeyId.trim()
         : null;
-    if (renewApiKeyId) {
+    const terms = orderTerms(pkg, !!renewApiKeyId);
+    const extending = terms.productType === PLAN_EXTENSION;
+    if (renewApiKeyId && !extending) {
       if (pkg.productType !== "TOKEN_PACKAGE") {
         return NextResponse.json(
           { success: false, error: "Hanya paket token yang bisa diperpanjang" },
@@ -80,7 +83,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const costToks = pkg.toksPrice;
+    const costToks = terms.toksPrice ?? pkg.toksPrice;
     const costIdr = toksToIdr(costToks);
     const costDecimal = new Prisma.Decimal(costIdr);
     // WhatsApp opsional di sini, tapi bila diisi harus nomor yang valid.
@@ -92,7 +95,8 @@ export async function POST(request: Request) {
     const whatsapp = wa.whatsapp ?? "";
 
     const created = await prisma.$transaction(async (tx) => {
-      if (pkg.productType === "UNLIMITED") await ensureSinglePlan(tx, userId);
+      if (extending) await ensurePlanExtension(tx, { userId, apiKeyId: renewApiKeyId ?? "", packageId: pkg.id });
+      else if (pkg.productType === "UNLIMITED") await ensureSinglePlan(tx, userId);
       const wallet = await tx.wallet.upsert({
         where: { userId },
         update: {},
@@ -116,12 +120,12 @@ export async function POST(request: Request) {
           walletId: wallet.id,
           type: WALLET_TX_TYPES.PURCHASE,
           amount: costDecimal,
-          description: `Beli paket ${pkg.name} seharga ${formatToks(costToks)}`,
+          description: `${extending ? "Perpanjang plan" : "Beli paket"} ${pkg.name} seharga ${formatToks(costToks)}`,
         },
       });
 
-      // Kurangi stok secara atomik (berlaku juga untuk renew).
-      if (!(await claimStock(tx, pkg))) {
+      // Kurangi stok secara atomik (berlaku juga untuk renew paket token).
+      if (!extending && !(await claimStock(tx, pkg))) {
         throw new Error("Stok habis");
       }
 
@@ -134,16 +138,16 @@ export async function POST(request: Request) {
           paymentMethod: "TOKS",
           status: "PENDING",
           apiKeyId: renewApiKeyId,
-          productTypeSnapshot: pkg.productType,
+          productTypeSnapshot: terms.productType,
           tokenQuotaSnapshot: pkg.tokenQuota,
-          durationHoursSnapshot: pkg.durationDays * 24,
+          durationHoursSnapshot: terms.hours,
         },
       });
-    }).catch((e: Error) => ({ error: e.message } as { error: string }));
+    }).catch((e: Error) => ({ error: e.message, conflict: isOrderConflict(e) }));
 
     if ("error" in created) {
       const msg = created.error;
-      const status = msg === PLAN_EXISTS ? 409 : /tidak cukup|Stok habis/.test(msg) ? 400 : 500;
+      const status = created.conflict ? 409 : /tidak cukup|Stok habis/.test(msg) ? 400 : 500;
       return NextResponse.json({ success: false, error: msg }, { status });
     }
 
@@ -186,10 +190,12 @@ export async function POST(request: Request) {
             description: `Refund pembelian paket ${pkg.name} (aktivasi gagal)`,
           },
         });
-        await tx.package.update({
-          where: { id: pkg.id },
-          data: { stock: { increment: 1 } },
-        });
+        if (!extending) {
+          await tx.package.update({
+            where: { id: pkg.id },
+            data: { stock: { increment: 1 } },
+          });
+        }
       });
       return NextResponse.json(
         { success: false, error: `Aktivasi gagal, saldo TOKS Anda sudah dikembalikan: ${approval.error}` },

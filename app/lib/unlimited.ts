@@ -27,6 +27,29 @@ export function formatPlanDate(date: Date) {
 // Batas konkuren mengikuti konfigurasi plan. Kunci tetap membawa masa aktif
 // dan daftar model miliknya sendiri. Tidak ada kuota atau biaya per request.
 export const UNLIMITED = "UNLIMITED";
+
+// Perpanjangan harian yang dibayar pemilik plan. Tipe order-nya dibedakan
+// supaya tidak dihitung sebagai slot sewa baru.
+export const PLAN_EXTENSION = "UNLIMITED_EXTEND";
+const EXTENSION_HOURS = 24;
+
+type Priced = { productType: string; price: number; toksPrice: number | null; durationDays: number };
+
+/** Yang dibayar dan didapat pembeli. Perpanjangan plan selalu satu hari dengan harga per hari. */
+export function orderTerms(pkg: Priced, renewing: boolean) {
+  if (pkg.productType !== UNLIMITED || !renewing) {
+    return { productType: pkg.productType, price: pkg.price, toksPrice: pkg.toksPrice, hours: pkg.durationDays * 24 };
+  }
+  // Plan lebih dari sehari dibagi rata lalu dibulatkan ke atas.
+  const perDay = (total: number, step: number) => Math.min(total, Math.ceil(total / pkg.durationDays / step) * step);
+  return {
+    productType: PLAN_EXTENSION,
+    price: perDay(pkg.price, 100),
+    toksPrice: pkg.toksPrice && perDay(pkg.toksPrice, 1),
+    hours: EXTENSION_HOURS,
+  };
+}
+
 export const planLimitKey = (id: string) => "plan:limit:" + id;
 
 export function validConcurrency(value: unknown): value is number {

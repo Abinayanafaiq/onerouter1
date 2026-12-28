@@ -1,9 +1,8 @@
 import { auth } from "@/app/lib/auth";
-import { lockPlanOwner } from "@/app/lib/package-orders";
-import { lockPlanSlots, planSlots, savePlanCapacity } from "@/app/lib/plan-stock";
+import { lockPlanOwner, lockPlanSlots, planSlots, savePlanCapacity } from "@/app/lib/plan-stock";
 import { prisma } from "@/app/lib/prisma";
 import { checkRateLimit } from "@/app/lib/rate-limit";
-import { UNLIMITED } from "@/app/lib/unlimited";
+import { PLAN_EXTENSION, UNLIMITED } from "@/app/lib/unlimited";
 
 function error(message: string, status: number) {
   return Response.json({ success: false, error: message }, { status });
@@ -48,6 +47,12 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ o
       const owner = await tx.user.findUnique({ where: { id: userId }, select: { email: true } });
       if (!owner || owner.email.toLowerCase() !== confirmEmail) return error("Email pemilik plan tidak cocok.", 400);
       const slots = paymentMethod === "ADMIN_GRANT" ? null : await lockPlanSlots(tx, packageId);
+      // Perpanjangan yang belum dibayar ikut batal. Kalau tetap dibayar, webhook
+      // menandainya untuk ditindaklanjuti dan plan ini tidak hidup lagi.
+      await tx.order.updateMany({
+        where: { apiKeyId: key.id, status: "PENDING", productTypeSnapshot: PLAN_EXTENSION },
+        data: { status: "CANCELLED", adminNote: "Plan dihapus admin" },
+      });
       const deleted = await tx.apiKey.updateMany({
         where: {
           id: key.id, userId, billingMode: UNLIMITED, deletedAt: null, expiresAt: key.expiresAt,
@@ -55,7 +60,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ o
         },
         data: { enabled: false, isActive: false, deletedAt: slots?.now ?? new Date() },
       });
-      if (!deleted.count) return error(stale, 409);
+      if (!deleted.count) throw new Error(stale);
 
       let released = false;
       if (slots) {
@@ -75,6 +80,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ o
       return Response.json({ success: true, released });
     });
   } catch (err) {
+    if (err instanceof Error && err.message === stale) return error(stale, 409);
     console.error("[admin/unlimited] gagal menghapus plan", err);
     return error("Gagal menghapus plan. Muat ulang untuk memeriksa statusnya.", 500);
   }

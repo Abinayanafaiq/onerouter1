@@ -13,7 +13,7 @@ test("order plan dan paket via Sumopod yang link-nya sudah mati dibatalkan, top 
     paymentMethod: "SUMOPOD",
     AND: [
       { OR: [
-        { productTypeSnapshot: "UNLIMITED" },
+        { productTypeSnapshot: { in: ["UNLIMITED", "UNLIMITED_EXTEND"] } },
         { productTypeSnapshot: { not: null }, createdAt: { gte: new Date("2026-12-21T09:00:00Z") } },
       ] },
       { OR: [
