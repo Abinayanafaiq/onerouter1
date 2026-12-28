@@ -1,6 +1,7 @@
 import { UNLIMITED, hasPlanAccess } from "@/app/lib/unlimited";
 import { authenticateRequest, errorResponse, getClientIp } from "@/app/lib/proxy-utils";
 import { getEnabledPackageModels } from "@/app/lib/package-models";
+import { packageModelAllowed } from "@/app/lib/api-key-policy";
 import { prisma } from "@/app/lib/prisma";
 
 export const runtime = "nodejs";
@@ -31,7 +32,8 @@ export async function GET(request: Request) {
   }
 
   const all = await getEnabledPackageModels();
-  const models = plan ? all.filter(m => key.allowedModels.includes(m.modelId)) : all;
+  // Hanya model yang benar-benar bisa dipakai key ini, aturannya sama dengan endpoint chat.
+  const models = all.filter((m) => packageModelAllowed(key.allowedModels, m, plan));
   // PackageModel has no supportsImages column — reuse the PAYG AIModel row
   // with the same modelId as the capability source.
   const aiModels = await prisma.aIModel.findMany({

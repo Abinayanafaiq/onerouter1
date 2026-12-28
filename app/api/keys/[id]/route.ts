@@ -71,7 +71,10 @@ export async function PATCH(
     if (!updated) {
       return NextResponse.json({ success: false, error: "Not found" }, { status: 404 });
     }
-    return NextResponse.json({ success: true, key: updated });
+    if ("error" in updated) {
+      return NextResponse.json({ success: false, error: updated.error }, { status: 403 });
+    }
+    return NextResponse.json({ success: true, key: updated.key });
   } catch (e) {
     console.error("[keys/[id] PATCH] exception:", e);
     return NextResponse.json({ success: false, error: "Internal error" }, { status: 500 });

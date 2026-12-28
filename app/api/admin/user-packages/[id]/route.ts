@@ -125,9 +125,12 @@ export async function PATCH(
             { status: 400 },
           );
         }
+        // isActive ikut diubah: `enabled` juga dipakai tombol user sendiri,
+        // jadi tanpa ini user bisa menghidupkan lagi paket yang dimatikan admin.
+        // Key yang sudah dihapus user tetap mati.
         await prisma.apiKey.update({
           where: { id },
-          data: { enabled: body.enabled },
+          data: { enabled: body.enabled, isActive: body.enabled && !key.deletedAt },
           select: { id: true },
         });
         await writeAuditLog({

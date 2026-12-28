@@ -107,6 +107,7 @@ function fixture() {
   }
   mock["./unlimited"] = mock["@/app/lib/unlimited"] = load("lib/unlimited");
   mock["@/app/lib/live-metrics"] = load("lib/live-metrics");
+  mock["@/app/lib/api-key-policy"] = load("lib/api-key-policy");
   const slots = mock["@/app/lib/plan-concurrency"] = load("lib/plan-concurrency");
   const chat = load("v1/package/chat/completions/route").POST;
   const reset = load("api/admin/unlimited/[orderId]/reset/route").POST;

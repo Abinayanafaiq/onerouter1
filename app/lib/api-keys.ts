@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import { generateApiKey, hashKey, maskFromParts, maskKey } from "./apikey";
 import type { Prisma } from "@prisma/client";
 import { archivedRequestTotals, archivedRequestTotalsByKey } from "./log-archive";
+import { ownerPatchError } from "./api-key-policy";
 
 /**
  * A safe, serializable representation of an API key for client/UI use.
@@ -132,13 +133,20 @@ export type UpdateApiKeyInput = {
   allowedModels?: string[];
 };
 
+export type UpdateApiKeyResult = { key: ApiKeyView } | { error: string } | null;
+
 export async function updateApiKey(
   userId: string,
   keyId: string,
   patch: UpdateApiKeyInput,
-): Promise<ApiKeyView | null> {
+): Promise<UpdateApiKeyResult> {
   const existing = await ownedKey(userId, keyId);
   if (!existing || existing.billingMode === "UNLIMITED") return null;
+  const error = ownerPatchError(existing, patch);
+  if (error) {
+    console.warn(`[updateApiKey] ditolak user=${userId} key=${keyId} mode=${existing.billingMode} field=${Object.keys(patch).join(",")}`);
+    return { error };
+  }
 
   const data: Prisma.ApiKeyUpdateInput = {};
   if (patch.name !== undefined) {
@@ -152,7 +160,7 @@ export async function updateApiKey(
   if (patch.allowedModels !== undefined) data.allowedModels = patch.allowedModels;
 
   const updated = await prisma.apiKey.update({ where: { id: keyId }, data });
-  return toApiKeyView(updated);
+  return { key: toApiKeyView(updated) };
 }
 
 /**
@@ -165,7 +173,8 @@ export async function regenerateApiKey(
   keyId: string,
 ): Promise<CreateApiKeyResult | null> {
   const existing = await ownedKey(userId, keyId);
-  if (!existing) return null;
+  // Key yang dikunci admin (isActive=false) tidak boleh hidup lagi lewat rotasi.
+  if (!existing || !existing.isActive) return null;
 
   const generated = generateApiKey();
   const updated = await prisma.apiKey.update({
@@ -179,8 +188,6 @@ export async function regenerateApiKey(
       keyHash: generated.keyHash,
       prefix: generated.prefix,
       last4: generated.last4,
-      // Rotating re-activates the key material; keep the user's enabled state.
-      isActive: true,
     },
   });
   return { view: toApiKeyView(updated), plaintext: generated.key };
@@ -190,10 +197,10 @@ export async function regenerateApiKey(
 export async function getOwnedKeyGuard(
   userId: string,
   keyId: string,
-): Promise<{ billingMode: string; expiresAt: Date | null } | null> {
+): Promise<{ billingMode: string; expiresAt: Date | null; isActive: boolean } | null> {
   const key = await prisma.apiKey.findFirst({
     where: { id: keyId, userId, deletedAt: null },
-    select: { billingMode: true, expiresAt: true },
+    select: { billingMode: true, expiresAt: true, isActive: true },
   });
   return key ?? null;
 }
@@ -202,7 +209,7 @@ export async function setApiKeyEnabled(
   userId: string,
   keyId: string,
   enabled: boolean,
-): Promise<ApiKeyView | null> {
+): Promise<UpdateApiKeyResult> {
   return updateApiKey(userId, keyId, { enabled });
 }
 

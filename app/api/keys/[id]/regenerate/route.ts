@@ -23,6 +23,17 @@ export async function POST(
       return NextResponse.json({ success: false, error: "Not found" }, { status: 404 });
     }
 
+    if (!guard.isActive) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "API key ini dinonaktifkan admin. Hubungi admin untuk mengaktifkannya lagi.",
+          code: "key_locked",
+        },
+        { status: 403 },
+      );
+    }
+
     if (guard.billingMode === "PAYG") {
       // Security: rotating a PAYG key mints new key material, so apply the
       // same balance > 0 gate as key creation. Read-only check — never

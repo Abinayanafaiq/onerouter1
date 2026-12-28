@@ -26,6 +26,7 @@ import { resolvePackageModel } from "@/app/lib/package-models";
 import { applySafetyIdentifier } from "@/app/lib/safety-identifier";
 import { DsmlStreamFixer, fixDsmlInCompletion, requestHasTools } from "@/app/lib/dsml-tool-calls";
 import { createApiRequestLog } from "@/app/lib/api-request-log";
+import { packageModelAllowed } from "@/app/lib/api-key-policy";
 import { resolveBackupUpstreams, isBackupFailoverStatus } from "@/app/lib/backup-routing";
 import { logFailover } from "@/app/lib/failover-log";
 import {
@@ -225,11 +226,7 @@ async function handleChat(request: Request, live: LiveRequestContext, wantsStrea
   // Paket khusus: key yang diterbitkan dari paket dengan allowedModels terisi
   // hanya boleh memakai model tersebut. Array kosong = semua model paket boleh.
   const keyAllowedModels = apiKey.allowedModels ?? [];
-  if (
-    keyAllowedModels.length > 0 &&
-    !keyAllowedModels.includes(model.modelId) &&
-    (plan || !keyAllowedModels.includes(model.upstreamId))
-  ) {
+  if (!packageModelAllowed(keyAllowedModels, model, plan)) {
     console.warn(`[${ts()}] [v1/package/chat] model '${requestedModel}' tidak termasuk paket key=${apiKey.id} allowed=[${keyAllowedModels.join(",")}]`);
     return apiError(
       `Model '${requestedModel}' tidak termasuk dalam paket Anda.`,
