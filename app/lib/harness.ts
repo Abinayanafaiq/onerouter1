@@ -17,6 +17,7 @@ const HARNESSES: Array<[RegExp, string]> = [
   [/\bcursor\//i, "Cursor"],
   [/\bzed\//i, "Zed"],
   [/\baider\b/i, "Aider"],
+  [/\bfactory-cli\b/i, "Factory Droid"],
   [/\b9router\b/i, "9router"],
 ];
 

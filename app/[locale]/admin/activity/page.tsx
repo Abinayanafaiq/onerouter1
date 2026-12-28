@@ -193,7 +193,7 @@ export default async function AdminActivityPage() {
                       <HarnessCell userAgent={r.userAgent} />
                     </td>
                     <td className="px-3 py-2.5">
-                      <code className="text-xs text-neutral-200">{r.model}</code>
+                      <code className="text-xs text-neutral-200 whitespace-nowrap">{r.model}</code>
                     </td>
                     <td className="px-3 py-2.5 text-neutral-400 text-xs">{r.provider}</td>
                     <td className="px-2 py-2.5 text-right font-mono text-xs text-neutral-300">

@@ -9,6 +9,7 @@ test("coding agent dikenali walau User-Agent juga membawa nama SDK", () => {
     ["codex_cli_rs/0.87.0 (Mac OS 26.2.0; arm64) ghostty/1.3.0", "Codex"],
     ["Zed/0.219.4+stable.119 (macos; aarch64)", "Zed"],
     ["GitHubCopilotChat/0.37.2026011603", "GitHub Copilot"],
+    ["factory-cli/0.174.0", "Factory Droid"],
     ["kilo-code/5.1.0 (darwin 25.2.0; arm64) node/22.21.1", "Kilo Code"],
     ["Mozilla/5.0 (Windows NT 10.0) Cursor/2.1.0 Chrome/138 Electron/37", "Cursor"],
   ]) assert.deepEqual(detectHarness(ua), { name, known: true }, ua);
