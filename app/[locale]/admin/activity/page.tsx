@@ -2,6 +2,7 @@ import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
 import { Link } from "@/i18n/navigation";
 import { CacheHit } from "@/app/components/cache-hit";
+import { detectHarness } from "@/app/lib/harness";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,15 @@ function timeAgo(date: Date): string {
   if (h < 24) return `${h} jam lalu`;
   const d = Math.floor(h / 24);
   return `${d} hari lalu`;
+}
+
+function HarnessCell({ userAgent }: { userAgent: string | null }) {
+  const { name, known } = detectHarness(userAgent);
+  return (
+    <span title={userAgent ?? undefined} className={known ? "font-medium text-neutral-100" : "text-neutral-400"}>
+      {name}
+    </span>
+  );
 }
 
 export default async function AdminActivityPage() {
@@ -149,7 +159,8 @@ export default async function AdminActivityPage() {
         </h2>
         <p className="mb-3 mt-1 text-xs text-neutral-400">
           Cache input sudah termasuk dalam input. Persentase dihitung dari total input tiap request.
-          Angka 0 juga bisa berarti penyedia tidak melaporkan cache.
+          Angka 0 juga bisa berarti penyedia tidak melaporkan cache. Harness ditebak dari nama aplikasi yang
+          dikirim client, arahkan kursor untuk melihat teks aslinya. Plan Unlimited tidak masuk daftar ini.
         </p>
         {recentRequests.length === 0 ? (
           <div className="border border-neutral-800 rounded-lg p-6 text-center text-neutral-500 text-sm">
@@ -157,10 +168,11 @@ export default async function AdminActivityPage() {
           </div>
         ) : (
           <div className="border border-neutral-800 rounded-lg bg-neutral-900 overflow-x-auto">
-            <table className="w-full text-sm min-w-[960px]">
+            <table className="w-full text-sm min-w-[1080px]">
               <thead className="bg-neutral-900 border-b border-neutral-800">
                 <tr>
                   <th className="text-left px-3 py-2.5 font-medium text-neutral-500 text-xs">User</th>
+                  <th className="text-left px-3 py-2.5 font-medium text-neutral-500 text-xs">Harness</th>
                   <th className="text-left px-3 py-2.5 font-medium text-neutral-500 text-xs">Model</th>
                   <th className="text-left px-3 py-2.5 font-medium text-neutral-500 text-xs">Provider</th>
                   <th className="text-right px-2 py-2.5 font-medium text-neutral-500 text-xs">Input</th>
@@ -177,6 +189,9 @@ export default async function AdminActivityPage() {
                 {recentRequests.map((r) => (
                   <tr key={r.id} className="hover:bg-neutral-800/50 transition">
                     <td className="px-3 py-2.5 text-neutral-200 text-xs">{r.user?.email ?? "—"}</td>
+                    <td className="px-3 py-2.5 text-xs whitespace-nowrap">
+                      <HarnessCell userAgent={r.userAgent} />
+                    </td>
                     <td className="px-3 py-2.5">
                       <code className="text-xs text-neutral-200">{r.model}</code>
                     </td>
