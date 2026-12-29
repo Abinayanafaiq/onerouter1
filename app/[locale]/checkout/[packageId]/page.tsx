@@ -7,7 +7,7 @@ import { isSumopodConfigured } from "@/app/lib/sumopod";
 import { isBscConfigured } from "@/app/lib/crypto-bsc";
 import { getWalletBalance } from "@/app/lib/wallet";
 import { formatToks, idrToToks } from "@/app/lib/constants";
-import { extendedExpiry, formatPlanDate, orderTerms } from "@/app/lib/unlimited";
+import { extendedExpiry, formatPlanDate, orderTerms, renewedExpiry } from "@/app/lib/unlimited";
 import { redirect, Link } from "@/i18n/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { CheckoutForm } from "./form";
@@ -233,16 +233,11 @@ export default async function CheckoutPage({
                   (<code className="font-mono">{renewalKey.prefix || "sk_live_"}••••••{renewalKey.last4 || "••••"}</code>),
                   jadi tidak perlu mengubah konfigurasi di aplikasi Anda.
                 </p>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  Masa aktif sekarang:{" "}
-                  {renewalKey.expiresAt
-                    ? renewalKey.expiresAt.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })
-                    : "tanpa batas"}
-                  {" "}→ ditambah {pkg.durationDays} hari
-                  {renewalKey.expiresAt && renewalKey.expiresAt > new Date()
-                    ? " dari tanggal berakhir tersebut"
-                    : " mulai sekarang"}
-                  .
+                <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                  Aktif {terms.hours / 24} hari sejak pembayaran dikonfirmasi. Kalau dibayar sekarang, aktif sampai{" "}
+                  <span className="font-semibold text-foreground">
+                    {formatPlanDate(renewedExpiry(renewalKey.expiresAt, terms.hours, new Date()))}
+                  </span>.
                 </p>
               </div>
               <div className="rounded-xl border border-amber-400/25 bg-amber-400/[0.07] px-3.5 py-2.5">
@@ -257,6 +252,9 @@ export default async function CheckoutPage({
                   </span>
                   ) akan <span className="font-semibold">hangus</span> — kuota dimulai ulang
                   dari penuh sesuai paket, tidak ditumpuk.
+                  {renewalKey.expiresAt && renewalKey.expiresAt > new Date() && (
+                    <> Sisa masa aktif sampai {formatPlanDate(renewalKey.expiresAt)} juga tidak ditambahkan ke masa aktif baru.</>
+                  )}
                 </p>
               </div>
             </div>
@@ -268,7 +266,7 @@ export default async function CheckoutPage({
             </svg>
             <p className="text-xs text-muted-foreground">
               {renewalKey
-                ? "Kuota kembali penuh & masa aktif diperpanjang otomatis setelah pembayaran terkonfirmasi."
+                ? "Kuota & masa aktif dimulai ulang otomatis setelah pembayaran terkonfirmasi."
                 : extension ? "Masa aktif bertambah otomatis setelah pembayaran terkonfirmasi."
                 : isPlan ? "Kunci API akan muncul di Beli Plan." : "API key & kuota otomatis aktif setelah pembayaran terkonfirmasi."}
             </p>

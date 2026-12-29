@@ -20,6 +20,15 @@ export function extendedExpiry(previous: Date, hours: number, now: Date) {
   return new Date(Math.max(previous.getTime(), now.getTime()) + hours * 3_600_000);
 }
 
+/**
+ * Masa aktif paket token setelah diperpanjang: penuh sejak pembayaran
+ * dikonfirmasi, sisa waktu lama tidak ditambahkan. Tidak pernah lebih pendek
+ * dari masa aktif yang sudah dimiliki, misalnya karena ditambah admin.
+ */
+export function renewedExpiry(previous: Date | null, hours: number, now: Date) {
+  return new Date(Math.max(previous?.getTime() ?? 0, now.getTime() + hours * 3_600_000));
+}
+
 export function formatPlanDate(date: Date) {
   return date.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }) + " WIB";
 }

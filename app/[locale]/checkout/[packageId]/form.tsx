@@ -305,7 +305,7 @@ export function CheckoutForm({
           {isPlan && renewApiKeyId
             ? "Plan bertambah satu hari pada API key Anda yang sama."
             : renewApiKeyId
-            ? "Paket berhasil diperpanjang — kuota kembali penuh & masa aktif diperpanjang pada API key Anda yang sama."
+            ? "Paket berhasil diperpanjang — kuota & masa aktif dimulai ulang pada API key Anda yang sama."
             : "API key telah dibuat dan siap dipakai."}
         </p>
         <button
@@ -460,7 +460,7 @@ export function CheckoutForm({
             {isPlan && renewApiKeyId
               ? "Bayar instan memakai saldo TOKS. Masa aktif plan langsung bertambah satu hari."
               : renewApiKeyId
-              ? "Bayar instan memakai saldo TOKS. Kuota diisi ulang penuh & masa aktif diperpanjang pada API key Anda yang sekarang."
+              ? "Bayar instan memakai saldo TOKS. Kuota & masa aktif dimulai ulang dari hari ini pada API key Anda yang sekarang."
               : "Bayar instan memakai saldo TOKS — API key langsung aktif tanpa menunggu konfirmasi pembayaran."}
           </p>
           <div className="rounded-xl border border-white/[0.07] bg-white/[0.03] p-3.5 text-sm space-y-1.5">
@@ -711,7 +711,7 @@ export function CheckoutForm({
                 {isPlan && renewApiKeyId
                   ? "Bayar via QRIS. Setelah pembayaran terkonfirmasi, masa aktif plan bertambah satu hari."
                   : renewApiKeyId
-                  ? "Bayar via QRIS. Setelah pembayaran terkonfirmasi, kuota diisi ulang penuh & masa aktif diperpanjang pada API key Anda yang sekarang. Sisa kuota lama hangus."
+                  ? "Bayar via QRIS. Setelah pembayaran terkonfirmasi, kuota & masa aktif dimulai ulang pada API key Anda yang sekarang. Sisa kuota lama hangus."
                   : "Bayar via QRIS. Setelah pembayaran terkonfirmasi, API key otomatis dibuat."}
               </p>
               <div className="rounded-xl border border-white/[0.07] bg-white/[0.03] p-3.5 text-sm">

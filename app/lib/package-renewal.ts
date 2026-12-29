@@ -5,7 +5,7 @@ import { prisma } from "./prisma";
  *
  * Order renew adalah order biasa yang kolom `apiKeyId`-nya sudah terisi sejak
  * dibuat — menunjuk key paket lama milik user. approvePaidOrder() mendeteksi
- * ini dan MEMPERPANJANG key tersebut (kuota + masa aktif ditambah) alih-alih
+ * ini dan MEMPERPANJANG key tersebut (kuota + masa aktif dimulai ulang) alih-alih
  * menerbitkan key baru, jadi user tidak perlu mengganti konfigurasi API key
  * di aplikasi mereka.
  *

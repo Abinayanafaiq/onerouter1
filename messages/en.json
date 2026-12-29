@@ -978,7 +978,7 @@
     "processing": "Processing…",
     "regenerateButton": "Regenerate New Key",
     "renewButton": "Renew Package",
-    "renewNote": "Same API key. Remaining quota is forfeited — quota restarts at full & active period is extended.",
+    "renewNote": "Same API key. Quota and active period restart once payment is confirmed. Leftover quota and days are not added.",
     "deleteButton": "Delete package",
     "confirmDelete": "Remove package \"{name}\" from the list? Its API key will stop working. Purchase history is kept.",
     "deleteFailed": "Failed to delete package.",

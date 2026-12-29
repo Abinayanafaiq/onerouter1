@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { generateApiKey } from "./apikey";
 import { WALLET_TX_TYPES } from "./wallet";
 import { lockPlanOwner } from "./plan-stock";
-import { extendedExpiry, PLAN_EXTENSION, UNLIMITED } from "./unlimited";
+import { extendedExpiry, PLAN_EXTENSION, renewedExpiry, UNLIMITED } from "./unlimited";
 
 export const WALLET_TOPUP_PACKAGE_ID = "wallet-topup";
 
@@ -66,7 +66,7 @@ export async function approvePaidOrder(
     }
     const isTokenPackage = pkg.productType === "TOKEN_PACKAGE";
     // Renew: order yang apiKeyId-nya sudah terisi sejak dibuat adalah
-    // perpanjangan key paket lama — masa aktif ditambahkan ke key yang sama
+    // perpanjangan key paket lama — masa aktif dimulai ulang di key yang sama
     // dan kuota DIRESET penuh (sisa kuota lama hangus), TIDAK menerbitkan
     // key baru.
     const isRenewal = !isWalletTopUp && isTokenPackage && order.apiKeyId != null;
@@ -145,10 +145,9 @@ export async function approvePaidOrder(
           ) {
             throw new Error("Renewal target key is invalid");
           }
-          // Masa aktif ditumpuk: paket yang masih aktif diperpanjang dari
-          // tanggal berakhirnya; yang sudah kedaluwarsa mulai dari sekarang.
-          const base = Math.max(now.getTime(), existing.expiresAt?.getTime() ?? 0);
-          const renewedExpiresAt = new Date(base + durationHours * 60 * 60 * 1000);
+          // Masa aktif tidak ditumpuk: dihitung penuh dari sekarang, sama seperti
+          // kuotanya yang dimulai ulang.
+          const renewedExpiresAt = renewedExpiry(existing.expiresAt, durationHours, now);
           // Sisa kuota lama HANGUS (tidak ditumpuk): kuota direset penuh
           // sesuai paket dan pemakaian di-nol-kan — persis seperti membeli
           // paket baru, tapi API key tetap sama.
