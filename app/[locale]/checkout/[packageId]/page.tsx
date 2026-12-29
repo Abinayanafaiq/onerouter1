@@ -210,6 +210,11 @@ export default async function CheckoutPage({
               Masa aktif dimulai setelah pembayaran dikonfirmasi. Tanpa perpanjangan otomatis.
             </p>
           )}
+          {!isPlan && pkg.concurrency && (
+            <p className="mt-3 text-sm text-zinc-200">
+              Token Pass: maksimal {pkg.concurrency} request bersamaan untuk API key ini.
+            </p>
+          )}
           {(pkg.allowedModels?.length ?? 0) > 0 && (
             <div className="mt-3.5 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3.5 py-2.5">
               <p className="text-xs leading-relaxed text-amber-300">

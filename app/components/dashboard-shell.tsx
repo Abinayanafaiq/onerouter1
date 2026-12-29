@@ -99,6 +99,15 @@ const NAV_BILLING_DEFS = [
     ),
   },
   {
+    key: "tokenPass" as const,
+    href: "/dashboard/token-pass",
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" className="h-[18px] w-[18px]">
+        <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h15A1.5 1.5 0 0 1 21 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5V14a2 2 0 0 0 0-4V7.5ZM14.5 6v2.5M14.5 11v2M14.5 15.5V18" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
     key: "buyPlan" as const,
     href: "/dashboard/beli-plan",
     icon: (

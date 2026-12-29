@@ -12,12 +12,14 @@ import { modelName, packageModels } from "./package-options";
 import PackagePicker, { type PackageChoice } from "./package-picker";
 
 const families = {
+  pass: "Token Pass",
   general: "", glm: "GLM", kimi: "Kimi", deepseek: "DeepSeek", gemini: "Gemini",
   qwen: "Qwen", minimax: "MiniMax", claude: "Claude", uncensored: "Uncensored", other: "",
 };
 
 function familyOf(pkg: PackageDef) {
   if (isUncensoredPackage(pkg)) return "uncensored";
+  if (pkg.concurrency) return "pass";
   if (!pkg.allowedModels.length) return "general";
   const [first, ...rest] = pkg.allowedModels.map(brandGroupOf);
   return first && rest.every((brand) => brand === first) ? first : "other";
@@ -60,7 +62,9 @@ export async function PackageCatalog({ promoOnly = false }: { promoOnly?: boolea
       lowestUnit,
       promo: pkg.isPromo,
       // enrich() menaruh kuota, masa aktif, lalu batasan model di urutan awal.
-      features: pkg.features.slice(pkg.allowedModels.length ? 3 : 2),
+      // Batas Token Pass (baris berikutnya) sudah tampil sebagai gambar.
+      features: pkg.features.slice((pkg.allowedModels.length ? 3 : 2) + (pkg.concurrency ? 1 : 0)),
+      concurrency: pkg.concurrency ?? 0,
     };
   }
 

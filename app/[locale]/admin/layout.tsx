@@ -35,6 +35,7 @@ export default async function AdminLayout({
     { href: "/admin/analytics", label: "Analitik" },
     { href: "/admin/packages", label: "Paket" },
     { href: "/admin/unlimited", label: "Unlimited" },
+    { href: "/admin/token-pass", label: "Token Pass" },
     { href: "/admin/announcements", label: "Pengumuman" },
     { href: "/admin/settings", label: "Pengaturan" },
   ];

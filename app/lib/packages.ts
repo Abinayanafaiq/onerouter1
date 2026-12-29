@@ -55,11 +55,12 @@ export function formatDuration(durationDays: number): string {
   return durationDays === 1 ? "Aktif 24 jam" : `Aktif ${durationDays} hari`;
 }
 
-function enrich(p: Package): PackageDef {
+function enrich(p: Package, concurrency?: number): PackageDef {
   const allowed = p.allowedModels ?? [];
   const extras = EXTRA_FEATURES[p.id] ?? [];
   return {
     ...p,
+    concurrency,
     features: [
       formatTokenQuota(p.tokenQuota),
       formatDuration(p.durationDays),
@@ -72,6 +73,7 @@ function enrich(p: Package): PackageDef {
         : extras.length > 0
           ? []
           : ["Semua model paket aktif"]),
+      ...(concurrency ? [`Token Pass: maksimal ${concurrency} request bersamaan`] : []),
       ...extras,
     ],
     highlight: HIGHLIGHTS.has(p.id),
@@ -83,7 +85,9 @@ export async function getAllPackages(): Promise<PackageDef[]> {
     where: { isActive: true, productType: "TOKEN_PACKAGE" },
     orderBy: { sort: "asc" },
   });
-  return packages.map(enrich);
+  // Hanya paket yang punya batas sendiri (Token Pass) yang muncul di sini.
+  const limits = await planLimits(packages.map(p => p.id));
+  return packages.map(p => enrich(p, limits.get(p.id)));
 }
 
 export async function findPackage(id: string): Promise<PackageDef | null> {
@@ -95,5 +99,5 @@ export async function findPackage(id: string): Promise<PackageDef | null> {
     if (await planError(concurrency, p.allowedModels, p.price, p.durationDays)) return null;
     return { ...p, stock: slots.get(p.id)?.available ?? 0, concurrency, features: ["Tanpa kuota token", formatDuration(p.durationDays)] };
   }
-  return enrich(p);
+  return enrich(p, p.productType === "TOKEN_PACKAGE" ? (await planLimits([p.id])).get(p.id) : undefined);
 }

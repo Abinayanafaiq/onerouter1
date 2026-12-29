@@ -52,6 +52,12 @@ export function orderTerms(pkg: Priced, renewing: boolean) {
 
 export const planLimitKey = (id: string) => "plan:limit:" + id;
 
+// Token Pass = paket token (kuota, masa aktif, stok) dengan batas request
+// bersamaan sendiri. Di database tipenya tetap TOKEN_PACKAGE dan batasnya
+// disimpan di Setting (planLimitKey), jadi tagihan, checkout, dan perpanjangan
+// memakai alur paket token. Nilai ini hanya dipakai form dan API admin.
+export const TOKEN_PASS = "TOKEN_PASS";
+
 export function validConcurrency(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 1000;
 }

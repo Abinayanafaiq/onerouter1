@@ -3,6 +3,7 @@ import { packageHeading, packageStatus, quotaLeft } from "./package-display";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { packageKeyHasValue } from "@/app/lib/api-keys";
+import { planLimits } from "@/app/lib/plan-settings";
 import { getEnabledPackageModels } from "@/app/lib/package-models";
 import { PackageBrandIcon, brandGroupOf, brandGroupsOf } from "@/app/components/package-brand-icon";
 import { CopyButton, Icon } from "@/app/components/model-controls";
@@ -91,12 +92,15 @@ export default async function PackagesPage() {
         .filter((id): id is string => Boolean(id)),
     ),
   ];
-  const renewablePackages = sourcePackageIds.length
-    ? await prisma.package.findMany({
-        where: { id: { in: sourcePackageIds }, isActive: true, productType: "TOKEN_PACKAGE" },
-        select: { id: true, price: true, isPromo: true },
-      })
-    : [];
+  const [renewablePackages, passLimits] = await Promise.all([
+    sourcePackageIds.length
+      ? prisma.package.findMany({
+          where: { id: { in: sourcePackageIds }, isActive: true, productType: "TOKEN_PACKAGE" },
+          select: { id: true, price: true, isPromo: true },
+        })
+      : [],
+    planLimits(sourcePackageIds),
+  ]);
   const renewableById = new Map(renewablePackages.map((p) => [p.id, p]));
 
   const now = new Date();
@@ -122,6 +126,7 @@ export default async function PackagesPage() {
     const { remaining, percent } = quotaLeft(key);
     const source = key.orders[0];
     const renewal = source ? renewableById.get(source.packageId) : undefined;
+    const concurrency = source && passLimits.get(source.packageId);
     const models = key.allowedModels.length ? key.allowedModels : source?.package?.allowedModels ?? [];
     const brands = brandGroupsOf(models);
     const name = key.name || key.label || "";
@@ -150,6 +155,7 @@ export default async function PackagesPage() {
           <Info label={t("quotaRemaining")} value={remaining.toLocaleString(locale)} />
           <Info label={t("thQuota")} value={key.tokenQuota.toLocaleString(locale)} />
           <Info label={t("tokensUsed")} value={key.tokenUsed.toLocaleString(locale)} />
+          {concurrency && <Info label={t("concurrency")} value={concurrency.toLocaleString(locale)} />}
           <Info label={t("totalRequests")} value={key.requestCount.toLocaleString(locale)} />
           <Info label={t("lastUsed")} value={key.lastUsedAt ? formatDate(key.lastUsedAt, locale, t) : t("neverUsed")} />
           <Info label={t("activeUntil")} value={formatDate(key.expiresAt, locale, t)} />

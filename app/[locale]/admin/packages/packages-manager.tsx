@@ -6,6 +6,7 @@ import { PackageBrandIcon } from "@/app/components/package-brand-icon";
 
 const categories = [
   { key: "unlimited", label: "Plan Unlimited" },
+  { key: "pass", label: "Token Pass" },
   { key: "general", label: "Semua model" },
   { key: "glm", label: "GLM" },
   { key: "kimi", label: "Kimi" },
@@ -23,6 +24,7 @@ const brandKeys = ["glm", "kimi", "deepseek", "claude", "qwen", "gemini", "minim
 
 function categoryOf(pkg: PackageData) {
   if (pkg.productType === "UNLIMITED") return "unlimited";
+  if (pkg.productType === "TOKEN_PASS") return "pass";
   if (pkg.productType !== "TOKEN_PACKAGE") return "legacy";
   if (pkg.allowedModels.length === 0) return "general";
   const models = pkg.allowedModels.map((model) => model.toLowerCase());
@@ -59,7 +61,7 @@ export function PackagesManager({
           onClick={() => setShowAdd(!showAdd)}
           className="bg-neutral-100 text-neutral-900 px-3 py-1 rounded-md text-xs font-medium hover:bg-neutral-300 transition"
         >
-          {showAdd ? "Batal" : "+ Tambah Paket / Plan"}
+          {showAdd ? "Batal" : "+ Tambah Paket / Plan / Token Pass"}
         </button>
       </div>
 

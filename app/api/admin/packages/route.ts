@@ -1,6 +1,7 @@
 import { savePlanCapacity } from "@/app/lib/plan-stock";
 import { NextResponse } from "next/server";
-import { planError, savePlanLimit } from "@/app/lib/plan-settings";
+import { passError, planError, savePlanLimit } from "@/app/lib/plan-settings";
+import { TOKEN_PASS } from "@/app/lib/unlimited";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { writeAuditLog } from "@/app/lib/audit-log";
@@ -54,6 +55,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Nama paket wajib diisi" }, { status: 400 });
     }
 
+    // Token Pass disimpan sebagai paket token dengan batas konkuren sendiri.
+    const pass = body.productType === TOKEN_PASS;
+    if (pass) body.productType = "TOKEN_PACKAGE";
     if (body.productType !== undefined && !(PRODUCT_TYPES as readonly string[]).includes(body.productType)) {
       return NextResponse.json({ success: false, error: "Tipe produk tidak valid" }, { status: 400 });
     }
@@ -132,6 +136,11 @@ export async function POST(request: Request) {
       if (error) return NextResponse.json({ success: false, error }, { status: 400 });
     }
 
+    if (pass) {
+      const error = await passError(tokenQuota, body.concurrency, allowedModels, body.price, body.durationDays);
+      if (error) return NextResponse.json({ success: false, error }, { status: 400 });
+    }
+
     const created = await prisma.$transaction(async (tx) => {
       const pkg = await tx.package.create({
         data: {
@@ -153,6 +162,7 @@ export async function POST(request: Request) {
         await savePlanLimit(tx, pkg.id, body.concurrency!);
         await savePlanCapacity(tx, pkg.id, stock);
       }
+      if (pass) await savePlanLimit(tx, pkg.id, body.concurrency!);
       return pkg;
     });
 

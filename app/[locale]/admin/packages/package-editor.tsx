@@ -101,6 +101,7 @@ export function PackageEditor({
   }
 
   const unlimited = form.productType === "UNLIMITED";
+  const pass = form.productType === "TOKEN_PASS";
   const selected = form.allowedModels.split(",").map(m => m.trim()).filter(Boolean);
 
   async function save() {
@@ -112,11 +113,11 @@ export function PackageEditor({
         name: form.name,
         description: form.description || null,
         tokenQuota: unlimited ? "0" : form.tokenQuota,
-        concurrency: unlimited ? Number(form.concurrency) : undefined,
+        concurrency: unlimited || pass ? Number(form.concurrency) : undefined,
         price: parseInt(form.price, 10) || 0,
         // Kosong = null = paket tidak bisa dibeli pakai saldo TOKS.
         toksPrice: form.toksPrice.trim() === "" ? null : parseInt(form.toksPrice, 10) || null,
-        durationDays: unlimited ? Number(form.durationDays) : parseInt(form.durationDays, 10) || 1,
+        durationDays: unlimited || pass ? Number(form.durationDays) : parseInt(form.durationDays, 10) || 1,
         sort: parseInt(form.sort, 10) || 0,
         stock: !isCreate && !pkg?.inferredCapacity && Number(form.stock) === (pkg?.capacity ?? pkg?.stock)
           ? undefined : parseInt(form.stock, 10) || 0,
@@ -204,7 +205,7 @@ export function PackageEditor({
           )}
         </div>
         <div className="hidden sm:flex items-center gap-4 text-xs text-neutral-400 font-mono shrink-0">
-          <span>{unlimited ? "∞ · " + pkg.concurrency + " bersamaan" : compactNumber.format(Number(pkg.tokenQuota) || 0) + " token"}</span>
+          <span>{unlimited ? "∞ · " + pkg.concurrency + " bersamaan" : compactNumber.format(Number(pkg.tokenQuota) || 0) + " token" + (pass ? " · " + pkg.concurrency + " bersamaan" : "")}</span>
           <span>Rp{pkg.price.toLocaleString("id-ID")}</span>
           <span>{pkg.durationDays} hari</span>
           {!unlimited && <span>stok {pkg.stock}</span>}
@@ -219,7 +220,7 @@ export function PackageEditor({
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-medium text-sm text-neutral-200">
-            {isCreate ? unlimited ? "Plan Unlimited baru" : "Paket Baru" : pkg.name}
+            {isCreate ? unlimited ? "Plan Unlimited baru" : pass ? "Token Pass baru" : "Paket Baru" : pkg.name}
           </span>
           {!isCreate && (
             <code className="text-xs text-neutral-500 font-mono">{pkg.id}</code>
@@ -227,7 +228,7 @@ export function PackageEditor({
           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-neutral-800 text-neutral-400">
             {form.productType}
           </span>
-          {!unlimited && form.allowedModels.trim() && (
+          {!unlimited && !pass && form.allowedModels.trim() && (
             <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-900/40 text-amber-400">
               Paket Khusus
             </span>
@@ -270,31 +271,33 @@ export function PackageEditor({
         </Field>
         <Field label="Tipe Produk">
           <select
-            disabled={pkg?.productType === "UNLIMITED"}
+            disabled={pkg?.productType === "UNLIMITED" || pkg?.productType === "TOKEN_PASS"}
             value={form.productType}
             onChange={(e) => set("productType", e.target.value)}
             className={inputClass}
           >
             <option value="TOKEN_PACKAGE">Paket token</option>
+            {(isCreate || pass) && <option value="TOKEN_PASS">Token Pass</option>}
             {(isCreate || unlimited) && <option value="UNLIMITED">Plan Unlimited</option>}
             <option value="LEGACY">LEGACY</option>
           </select>
         </Field>
-        {unlimited ? (
-          <Field label="Maks. request bersamaan">
-            <input type="number" min="1" max="1000" value={form.concurrency}
-              onChange={e => set("concurrency", e.target.value)} className={inputClass} />
-          </Field>
-        ) : <Field label="Token Quota">
+        {!unlimited && <Field label={pass && Number(form.tokenQuota) > 0 ? `Token Quota (${compactNumber.format(Number(form.tokenQuota))})` : "Token Quota"}>
           <input
             type="number"
             min="0"
             value={form.tokenQuota}
             onChange={(e) => set("tokenQuota", e.target.value)}
             className={inputClass}
-            placeholder="contoh: 20000000"
+            placeholder={pass ? "contoh: 500000000" : "contoh: 20000000"}
           />
         </Field>}
+        {(unlimited || pass) && (
+          <Field label="Maks. request bersamaan">
+            <input type="number" min="1" max="1000" value={form.concurrency}
+              onChange={e => set("concurrency", e.target.value)} className={inputClass} />
+          </Field>
+        )}
         <Field label="Sort Order">
           <input
             type="number"
@@ -373,6 +376,14 @@ export function PackageEditor({
         )}
       </div>
 
+      {pass && (
+        <p className="text-xs text-neutral-400">
+          Batas bersamaan dihitung per API key Token Pass dan tidak memakai batas umum per akun. Mengubah angkanya juga
+          berlaku untuk pembeli lama. Kuota dan durasi berlaku untuk pembelian baru dan perpanjangan, daftar model hanya
+          untuk pembelian baru.
+        </p>
+      )}
+
       <Field label="Deskripsi (opsional)">
         <textarea
           value={form.description}
@@ -383,9 +394,9 @@ export function PackageEditor({
         />
       </Field>
 
-      {unlimited ? (
+      {unlimited || pass ? (
         <fieldset className="space-y-2">
-          <legend className="text-xs text-neutral-300">Model plan · pilih minimal satu</legend>
+          <legend className="text-xs text-neutral-300">Model {pass ? "Token Pass" : "plan"} · pilih minimal satu</legend>
           {availableModels.length === 0 && <p className="text-xs text-amber-300">Aktifkan model paket dahulu di menu Model.</p>}
           <div className="grid gap-2 sm:grid-cols-2">
             {Array.from(new Set([...availableModels, ...selected])).map(id => (

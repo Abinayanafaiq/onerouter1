@@ -1,6 +1,7 @@
 import { Link } from "@/i18n/navigation";
 import { planLimits } from "@/app/lib/plan-settings";
 import { planSlots } from "@/app/lib/plan-stock";
+import { TOKEN_PASS } from "@/app/lib/unlimited";
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "@/app/lib/admin-guard";
 import { listUserTokenPackages } from "@/app/lib/admin-api-keys";
@@ -24,7 +25,7 @@ export default async function AdminPackagesPage() {
   ]);
 
   const ids = packages.filter(p => p.productType === "UNLIMITED").map(p => p.id);
-  const [limits, slots] = await Promise.all([planLimits(ids), planSlots(prisma, ids)]);
+  const [limits, slots] = await Promise.all([planLimits(packages.map(p => p.id)), planSlots(prisma, ids)]);
   const data = packages.map((p) => ({
     id: p.id,
     concurrency: limits.get(p.id),
@@ -39,7 +40,7 @@ export default async function AdminPackagesPage() {
     capacity: slots.get(p.id)?.capacity,
     inferredCapacity: slots.get(p.id)?.legacy,
     isPromo: p.isPromo,
-    productType: p.productType,
+    productType: p.productType === "TOKEN_PACKAGE" && limits.has(p.id) ? TOKEN_PASS : p.productType,
     isActive: p.isActive,
     allowedModels: p.allowedModels,
   }));
@@ -50,7 +51,10 @@ export default async function AdminPackagesPage() {
         <div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-xl font-bold text-neutral-100">Paket, plan &amp; stok</h1>
-            <Link href="/admin/unlimited" className="text-sm font-medium text-[#ffb380] hover:underline">Pembeli Unlimited →</Link>
+            <div className="flex flex-wrap gap-x-5 gap-y-1">
+              <Link href="/admin/unlimited" className="text-sm font-medium text-[#ffb380] hover:underline">Pembeli Unlimited →</Link>
+              <Link href="/admin/token-pass" className="text-sm font-medium text-[#ffb380] hover:underline">Pembeli Token Pass →</Link>
+            </div>
           </div>
           <p className="text-xs text-neutral-500 mt-0.5">
             Tambah, edit, atau hapus paket. Paket yang sudah punya pesanan tidak bisa dihapus — nonaktifkan saja.

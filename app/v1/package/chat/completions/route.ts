@@ -1,4 +1,4 @@
-import { acquirePlanSlot, recordPlanTokens } from "@/app/lib/plan-concurrency";
+import { acquirePassSlot, acquirePlanSlot, passLimit, recordPlanTokens } from "@/app/lib/plan-concurrency";
 import { hasPlanAccess, UNLIMITED, usageAccumulator } from "@/app/lib/unlimited";
 import { reportedCacheTokens } from "@/app/lib/payg";
 import { checkKeyAndUserRateLimit } from "@/app/lib/rate-limit";
@@ -165,19 +165,21 @@ async function handleChat(request: Request, live: LiveRequestContext, wantsStrea
     return apiError("Upstream paket belum dikonfigurasi.", 503, "configuration_error", "package_upstream_unavailable");
   }
 
-  // Plan punya batas sendiri lintas proses. Paket token memakai batas umum.
+  // Plan dan Token Pass punya batas sendiri lintas proses. Paket token biasa
+  // memakai batas umum per akun.
   // Dicek sebelum rate limit supaya penolakan di sini tidak memakan kuota RPM.
+  const pass = plan ? null : await passLimit(apiKey);
   const planResult = plan
     ? await acquirePlanSlot(apiKey, live, request.signal, wantsStream).catch(() => null)
-    : null;
-  const slot = plan ? planResult : await acquireUserConcurrencySlot(apiKey.userId, live);
+    : pass ? await acquirePassSlot(apiKey.id, pass, live, request.signal, wantsStream).catch(() => null) : null;
+  const slot = plan || pass ? planResult : await acquireUserConcurrencySlot(apiKey.userId, live);
   if (!slot) return apiError("Batas plan tidak tersedia.", 503, "configuration_error", "plan_unavailable");
   if (!slot.ok) {
     if (!plan) console.warn(`[${ts()}] [v1/package/chat] concurrency limited key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId}) active=${slot.active} limit=${slot.limit}`);
     return Response.json(
       {
         error: {
-          message: `Terlalu banyak request bersamaan. Maksimal ${slot.limit} request berjalan bersamaan per akun; tunggu salah satu selesai lalu coba lagi.`,
+          message: `Terlalu banyak request bersamaan. Maksimal ${slot.limit} request berjalan bersamaan per ${pass ? "API key Token Pass" : "akun"}; tunggu salah satu selesai lalu coba lagi.`,
           type: "rate_limit_error",
           param: null,
           code: "concurrency_limit_exceeded",
@@ -190,7 +192,12 @@ async function handleChat(request: Request, live: LiveRequestContext, wantsStrea
   const planSlot = planResult?.ok ? planResult : null;
   const signal = planSlot?.signal ?? request.signal;
   const timedOut = () => planSlot?.signal.reason?.name === "TimeoutError";
-  const timeoutError = () => apiError("Upstream tidak merespons tepat waktu.", 504, "api_error", "upstream_timeout");
+  // Token Pass: kembalikan kuota yang dipesan, request ini tidak menghasilkan apa pun.
+  const timeoutError = async () => {
+    if (reservation?.ok) await releasePackageTokens(reservation.id);
+    await logUpstreamFailure(504);
+    return apiError("Upstream tidak merespons tepat waktu.", 504, "api_error", "upstream_timeout");
+  };
   const limit = checkKeyAndUserRateLimit(apiKey.id, apiKey.rateLimit, apiKey.userId, apiKey.user.rateLimit);
   if (!limit.allowed) {
     console.warn(`[${ts()}] [v1/package/chat] rate limited key=${apiKey.id} user=${apiKey.user.email} (${apiKey.userId}) retryAfter=${limit.retryAfter}s`);
@@ -444,6 +451,7 @@ async function handleChat(request: Request, live: LiveRequestContext, wantsStrea
     let buffer = "";
     const planUsage = plan ? usageAccumulator() : null;
     let cancelled = false;
+    let progressed = false;
     let inputTokens = 0;
     let cachedInputTokens = 0;
     let outputTokens = 0;
@@ -467,14 +475,18 @@ async function handleChat(request: Request, live: LiveRequestContext, wantsStrea
                 usage?: unknown;
                 choices?: { delta?: Record<string, unknown>; text?: string; finish_reason?: string }[];
               };
-              if (planUsage) {
-                const before = planUsage.total();
-                planUsage.add(parsed.usage);
+              if (planSlot) {
+                const before = planUsage?.total() ?? 0;
+                planUsage?.add(parsed.usage);
                 const progress = parsed.choices?.some(choice => choice.text || choice.finish_reason ||
                   Object.entries(choice.delta ?? {}).some(([field, value]) =>
                     field !== "role" && (Array.isArray(value) ? value.length > 0 : !!value)));
-                if (progress || planUsage.total() > before) planSlot?.progress();
-              } else if (parsed.usage) {
+                if (progress || (planUsage?.total() ?? 0) > before) {
+                  progressed = true;
+                  planSlot.progress();
+                }
+              }
+              if (!plan && parsed.usage) {
                 const usage = normalizedUsage(parsed.usage);
                 inputTokens = usage.input;
                 outputTokens = usage.output;
@@ -509,6 +521,7 @@ async function handleChat(request: Request, live: LiveRequestContext, wantsStrea
         } catch (err) {
           if (planSlot) {
             failed = true;
+            if (!plan) console.error(`[${ts()}] [v1/package/chat] stream Token Pass terputus: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)} key=${apiKey.id}`);
             if (!cancelled && !request.signal.aborted) {
               const error = timedOut()
                 ? { code: "upstream_timeout", message: "Upstream tidak merespons tepat waktu." }
@@ -531,7 +544,10 @@ async function handleChat(request: Request, live: LiveRequestContext, wantsStrea
               console.log(`[${ts()}] [v1/package/chat] ubah ${dsmlFixer.recovered} tool call DSML bocor jadi tool_calls (stream) key=${apiKey.id}`);
             }
           }
-          if (reservation) {
+          if (reservation && failed && !progressed && !cancelled && !request.signal.aborted) {
+            // Terputus dari sisi kami sebelum ada jawaban: jangan potong kuota.
+            await releasePackageTokens(reservation.id);
+          } else if (reservation) {
             // If the vendor omits usage, charge conservative local estimates rather than a free request.
             if (inputTokens + outputTokens === 0) {
               console.warn(`[${ts()}] [v1/package/chat] upstream tidak mengirim usage; tagih estimasi prompt~${promptEstimate} out=${maxOutput} key=${apiKey.id}`);

@@ -3,12 +3,14 @@
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function ResetRequests({ orderId, email, plan, count, snapshot }: {
-  orderId: string;
+export function ResetRequests({ endpoint, email, plan, count, snapshot, note }: {
+  /** Alamat API reset untuk plan atau Token Pass ini. */
+  endpoint: string;
   email: string;
   plan: string;
   count: number;
   snapshot: string;
+  note: string;
 }) {
   const router = useRouter();
   const title = useId();
@@ -25,7 +27,7 @@ export function ResetRequests({ orderId, email, plan, count, snapshot }: {
     if (saving) return;
     setSaving(true);
     try {
-      const response = await fetch("/api/admin/unlimited/" + encodeURIComponent(orderId) + "/reset", {
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ snapshot }),
@@ -57,7 +59,7 @@ export function ResetRequests({ orderId, email, plan, count, snapshot }: {
         <p className="text-zinc-400 [overflow-wrap:anywhere]">{plan}</p>
         <p className="my-4 leading-relaxed text-zinc-300">
           Gunakan jika request macet. Slot langsung dibebaskan. Request yang masih berjalan bisa terputus
-          dalam 40 detik. Reset tidak mengubah masa aktif atau stok penjualan.
+          dalam 40 detik. {note}
         </p>
         {error && <p role="alert" className="mb-4 text-red-300">{error}</p>}
         <div className="flex flex-wrap justify-end gap-3">

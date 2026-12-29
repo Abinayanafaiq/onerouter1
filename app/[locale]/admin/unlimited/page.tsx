@@ -149,7 +149,8 @@ export default async function AdminUnlimited({ searchParams }: { searchParams: P
                       {actionProps ? (
                         <div className="flex flex-wrap items-center gap-1">
                           {usable && <ExtendPlan {...actionProps} />}
-                          {live && live.count > 0 && <ResetRequests key={live.snapshot} orderId={o.id}
+                          {live && live.count > 0 && <ResetRequests key={live.snapshot} endpoint={"/api/admin/unlimited/" + encodeURIComponent(o.id) + "/reset"}
+                            note="Reset tidak mengubah masa aktif atau stok penjualan."
                             email={o.user.email} plan={name} count={live.count} snapshot={live.snapshot} />}
                           <DeletePlan {...actionProps} expired={expired} />
                         </div>

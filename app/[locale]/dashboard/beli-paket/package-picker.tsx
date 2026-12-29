@@ -4,6 +4,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { PackageBrandIcon } from "@/app/components/package-brand-icon";
+import { PassArt } from "@/app/components/pass-art";
 
 export type PackageChoice = {
   id: string;
@@ -20,6 +21,8 @@ export type PackageChoice = {
   lowestUnit: boolean;
   promo: boolean;
   features: string[];
+  /** Batas request bersamaan Token Pass. 0 = paket biasa. */
+  concurrency: number;
 };
 
 export type PackageModelGroup = {
@@ -92,13 +95,21 @@ function SinglePackage({ model, option, buyLink }: {
       aria-label={t("summary")}
       className="grid overflow-hidden rounded-[18px] bg-[#1f1e20] ring-1 ring-white/10 @min-[860px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] @min-[860px]:rounded-[20px]"
     >
-      <div className="flex min-h-[268px] min-w-0 flex-col justify-between gap-8 bg-[#ffcfac] bg-[url('/package-sunset.webp')] bg-cover bg-center px-5 py-4.5 @min-[860px]:min-h-[430px] @min-[860px]:px-9 @min-[860px]:py-8">
+      {option.concurrency > 0 ? (
+        <div className="flex min-w-0 flex-col justify-between gap-6 bg-[#2b1230] py-5 @min-[860px]:min-h-[430px] @min-[860px]:py-8">
+          <div className="px-5 @min-[860px]:px-9">
+            <p className="text-[42px] leading-none font-bold tracking-[-0.06em] [overflow-wrap:anywhere] @min-[860px]:text-[64px]">{option.quota}</p>
+            <p className="mt-3 text-base leading-snug font-semibold text-[#f3cfc4] [overflow-wrap:anywhere] @min-[860px]:text-xl">{model.title}</p>
+          </div>
+          <PassArt count={option.concurrency} label={t("passConcurrent", { count: option.concurrency })} className="h-28 @min-[860px]:h-44" inset="px-5 @min-[860px]:px-9" />
+        </div>
+      ) : <div className="flex min-h-[268px] min-w-0 flex-col justify-between gap-8 bg-[#ffcfac] bg-[url('/package-sunset.webp')] bg-cover bg-center px-5 py-4.5 @min-[860px]:min-h-[430px] @min-[860px]:px-9 @min-[860px]:py-8">
         <p className="max-w-[5.6em] text-[66px] leading-[0.94] font-bold tracking-[-0.065em] text-[#3c1e16] [overflow-wrap:anywhere] @min-[860px]:text-[92px]">{option.quota}</p>
         <div className="text-white">
           <p className="text-base leading-snug font-semibold tracking-[-0.03em] [overflow-wrap:anywhere] @min-[860px]:text-xl">{model.title}</p>
           <p className="text-[13px] @min-[860px]:text-sm">{t("quotaHint")}</p>
         </div>
-      </div>
+      </div>}
       <div className="flex min-w-0 flex-col gap-5 p-5 text-sm @min-[860px]:p-8">
         <div className="hidden space-y-5 @min-[860px]:block">
           <div>
@@ -206,6 +217,7 @@ export default function PackagePicker({ categories }: { categories: Category[] }
                     <span className="text-sm text-[#d4d4da] @min-[860px]:row-span-2 @min-[860px]:self-center @min-[860px]:text-base @min-[860px]:font-semibold @min-[860px]:text-[#f7f7f8]">{option.price}</span>
                     <span className="flex flex-wrap gap-x-2.5 text-xs leading-relaxed text-[#a8a8b2] @min-[860px]:col-start-2 @min-[860px]:text-[13px]">
                       <span className="whitespace-nowrap">{option.period}</span>
+                      {option.concurrency > 0 && <span>{option.concurrency} {t("passConcurrent", { count: option.concurrency })}</span>}
                       {option.unit && <span className="hidden whitespace-nowrap @min-[860px]:inline">{option.unit}</span>}
                       {option.lowestUnit && <span className="font-semibold text-[#62debc]">{t("lowestUnit")}</span>}
                       {option.promo && <span className="font-semibold text-rose-300">{t("promoTag")}</span>}
@@ -218,10 +230,16 @@ export default function PackagePicker({ categories }: { categories: Category[] }
           </fieldset>
 
           <section aria-label={t("summary")} className="flex min-w-0 flex-col overflow-hidden rounded-[14px] bg-[#1f1e20] @min-[860px]:rounded-none">
-            <div className="min-h-[112px] bg-[#ffcfac] bg-[url('/package-sunset.webp')] bg-cover bg-center px-4 py-3.5 text-[#3c1e16] @min-[860px]:min-h-[176px] @min-[860px]:px-6 @min-[860px]:py-5">
+            {selected.concurrency > 0 ? (
+              <div className="bg-[#2b1230] pt-4 pb-5 @min-[860px]:pt-5">
+                <p className="px-4 text-2xl leading-tight font-bold tracking-[-0.05em] [overflow-wrap:anywhere] @min-[860px]:px-6 @min-[860px]:text-[32px]">{selected.quota}</p>
+                <p className="mt-1 mb-3 hidden px-6 text-sm font-semibold text-[#f3cfc4] [overflow-wrap:anywhere] @min-[860px]:block">{model.title}</p>
+                <PassArt count={selected.concurrency} label={t("passConcurrent", { count: selected.concurrency })} className="h-24" inset="px-4 @min-[860px]:px-6" />
+              </div>
+            ) : <div className="min-h-[112px] bg-[#ffcfac] bg-[url('/package-sunset.webp')] bg-cover bg-center px-4 py-3.5 text-[#3c1e16] @min-[860px]:min-h-[176px] @min-[860px]:px-6 @min-[860px]:py-5">
               <p className="text-2xl leading-tight font-bold tracking-[-0.05em] [overflow-wrap:anywhere] @min-[860px]:text-[32px]">{selected.quota}</p>
               <p className="mt-1 hidden text-sm font-semibold [overflow-wrap:anywhere] @min-[860px]:block">{model.title}</p>
-            </div>
+            </div>}
             <div className="flex flex-1 flex-col gap-4 px-4 py-4 text-sm @min-[860px]:px-6 @min-[860px]:py-5">
               <PackageDetails model={model} option={selected} />
               <div className="mt-auto hidden space-y-3.5 @min-[860px]:block">

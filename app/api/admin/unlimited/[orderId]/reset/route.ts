@@ -1,5 +1,5 @@
 import { auth } from "@/app/lib/auth";
-import { planActivity, planLiveKey } from "@/app/lib/plan-concurrency";
+import { planLiveKey, resetSlots } from "@/app/lib/plan-concurrency";
 import { prisma } from "@/app/lib/prisma";
 import { checkRateLimit } from "@/app/lib/rate-limit";
 import { UNLIMITED } from "@/app/lib/unlimited";
@@ -33,20 +33,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ ord
       });
       if (!order || order.apiKey?.userId !== order.userId) return error("Plan aktif tidak ditemukan.", 404);
 
-      const key = planLiveKey(order.userId, order.packageId);
-      // Kunci baris yang sama dengan take/refresh/release sampai audit tersimpan.
-      const [row] = await tx.$queryRaw<{ value: string }[]>`
-        SELECT "value" FROM "Setting" WHERE "key" = ${key} FOR UPDATE
-      `;
-      const activity = row && planActivity(row.value);
-      if (!activity?.count || activity.snapshot !== body.snapshot) {
+      const released = await resetSlots(tx, planLiveKey(order.userId, order.packageId), body.snapshot, {
+        actorUserId, action: "unlimited.resetConcurrency", target: orderId,
+      });
+      if (!released) {
         return error("Request aktif sudah berubah. Muat ulang dan periksa lagi sebelum reset.", 409);
       }
-      await tx.setting.delete({ where: { key } });
-      await tx.auditLog.create({
-        data: { actorUserId, action: "unlimited.resetConcurrency", target: orderId + " (" + activity.count + " request)" },
-      });
-      return Response.json({ success: true, released: activity.count });
+      return Response.json({ success: true, released });
     });
   } catch (err) {
     console.error("[admin/unlimited] gagal mereset slot request", err);

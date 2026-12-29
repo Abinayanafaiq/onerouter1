@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { planError, planLimits, savePlanLimit } from "@/app/lib/plan-settings";
+import { passError, planError, planLimits, savePlanLimit } from "@/app/lib/plan-settings";
+import { TOKEN_PASS } from "@/app/lib/unlimited";
 import { lockPlanSlots, savePlanCapacity } from "@/app/lib/plan-stock";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
@@ -55,6 +56,14 @@ export async function POST(request: Request) {
     const existing = await prisma.package.findUnique({ where: { id } });
     if (!existing) return NextResponse.json({ success: false, error: "Paket tidak ditemukan" }, { status: 404 });
     const plan = existing.productType === "UNLIMITED";
+    const savedLimit = plan || existing.productType === "TOKEN_PACKAGE" ? (await planLimits([id])).get(id) : undefined;
+    const pass = !plan && savedLimit !== undefined;
+    // Mengubah paket yang sudah terjual menjadi Token Pass (atau sebaliknya)
+    // akan mengubah hak pembeli lama, jadi tipenya tetap seperti saat dibuat.
+    if (body.productType !== undefined && (body.productType === TOKEN_PASS) !== pass) {
+      return NextResponse.json({ success: false, error: "Buat produk baru untuk mengganti tipe Token Pass." }, { status: 400 });
+    }
+    if (pass) delete body.productType;
     if (body.productType !== undefined && (body.productType === "UNLIMITED") !== plan) {
       return NextResponse.json({ success: false, error: "Buat produk baru untuk mengganti tipe plan." }, { status: 400 });
     }
@@ -161,17 +170,26 @@ export async function POST(request: Request) {
       data.allowedModels = (body.allowedModels as string[]).map((m) => m.trim()).filter(Boolean);
     }
 
-    if (Object.keys(data).length === 0 && !(plan && body.concurrency !== undefined)) {
+    if (Object.keys(data).length === 0 && !((plan || pass) && body.concurrency !== undefined)) {
       return NextResponse.json({ success: false, error: "Tidak ada perubahan" }, { status: 400 });
     }
 
     if (plan) {
-      const limit = body.concurrency === undefined ? (await planLimits([id])).get(id) : body.concurrency;
+      const limit = body.concurrency === undefined ? savedLimit : body.concurrency;
       const models = (data.allowedModels as string[] | undefined) ?? existing.allowedModels;
       const error = await planError(limit, models, body.price ?? existing.price, body.durationDays ?? existing.durationDays, body.isActive !== false);
       if (error) return NextResponse.json({ success: false, error }, { status: 400 });
       data.tokenQuota = 0n;
       data.isPromo = false;
+    }
+    if (pass) {
+      const error = await passError(
+        (data.tokenQuota as bigint | undefined) ?? existing.tokenQuota,
+        body.concurrency ?? savedLimit,
+        (data.allowedModels as string[] | undefined) ?? existing.allowedModels,
+        body.price ?? existing.price, body.durationDays ?? existing.durationDays, body.isActive !== false,
+      );
+      if (error) return NextResponse.json({ success: false, error }, { status: 400 });
     }
     try {
       await prisma.$transaction(async (tx) => {
@@ -189,7 +207,7 @@ export async function POST(request: Request) {
           const pending = await tx.order.findFirst({ where: { packageId: id, status: "PENDING" }, select: { id: true } });
           if (pending) throw new Error(PENDING_MODELS);
         }
-        if (plan && body.concurrency !== undefined) await savePlanLimit(tx, id, body.concurrency);
+        if ((plan || pass) && body.concurrency !== undefined) await savePlanLimit(tx, id, body.concurrency);
       });
     } catch (e) {
       if (e instanceof Error && (e.message === PENDING_MODELS || e.message === CAPACITY_ERROR)) {

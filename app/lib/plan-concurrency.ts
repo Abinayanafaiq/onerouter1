@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import type { LiveRequestContext } from "./live-metrics";
+import { planLimits } from "./plan-settings";
 import { planLimitKey, validConcurrency, UNLIMITED } from "./unlimited";
 
 const LEASE_MS = 120_000;
@@ -8,6 +10,37 @@ const STREAM_IDLE_MS = 120_000;
 const NON_STREAM_TIMEOUT_MS = 300_000;
 
 export const planLiveKey = (userId: string, packageId: string) => "plan:live:" + userId + ":" + packageId;
+
+export const passLiveKey = (apiKeyId: string) => "pass:live:" + apiKeyId;
+
+const PASS_CACHE_MS = 15_000;
+const PASS_CACHE_MAX = 5_000;
+const passCache = new Map<string, { packageId: string | null; limit: number | null; at: number }>();
+
+/**
+ * Batas request bersamaan Token Pass untuk kunci ini, atau null jika kuncinya
+ * berasal dari paket token biasa. Dipanggil di setiap request paket, jadi
+ * disimpan 15 detik. Asal paket sebuah kunci tidak pernah berubah.
+ */
+export async function passLimit(apiKey: { id: string; userId: string }) {
+  const cached = passCache.get(apiKey.id);
+  if (cached && Date.now() - cached.at < PASS_CACHE_MS) return cached.limit;
+  try {
+    const packageId = cached ? cached.packageId : (await prisma.order.findFirst({
+      where: { userId: apiKey.userId, apiKeyId: apiKey.id, status: "APPROVED" },
+      select: { packageId: true },
+    }))?.packageId ?? null;
+    const limit = packageId ? (await planLimits([packageId])).get(packageId) ?? null : null;
+    if (passCache.size >= PASS_CACHE_MAX) passCache.clear();
+    passCache.set(apiKey.id, { packageId, limit, at: Date.now() });
+    return limit;
+  } catch (e) {
+    // Gangguan DB tidak boleh mematikan paket biasa. Tanpa nilai lama,
+    // pemanggil memakai batas umum per akun.
+    console.error("[token-pass] gagal membaca batas:", e instanceof Error ? e.message : e);
+    return cached?.limit ?? null;
+  }
+}
 
 export function activePlanSlots(value: string, now = Date.now()) {
   const slots: Record<string, number> = JSON.parse(value);
@@ -27,12 +60,35 @@ export function planActivity(value: string) {
   };
 }
 
-export async function planActivities(orders: { userId: string; packageId: string }[]) {
-  const keys = [...new Set(orders.map(o => planLiveKey(o.userId, o.packageId)))];
+export function planActivities(orders: { userId: string; packageId: string }[]) {
+  return slotActivities([...new Set(orders.map(o => planLiveKey(o.userId, o.packageId)))]);
+}
+
+/** Request aktif per kunci planLiveKey atau passLiveKey. */
+export async function slotActivities(keys: string[]) {
   const rows = keys.length ? await prisma.setting.findMany({
     where: { key: { in: keys } }, select: { key: true, value: true },
   }) : [];
   return new Map(rows.map(row => [row.key, planActivity(row.value)]));
+}
+
+/**
+ * Bebaskan semua slot jika request aktifnya masih sama dengan yang dilihat admin.
+ * Mengembalikan jumlah request, atau null jika sudah berubah.
+ */
+export async function resetSlots(
+  tx: Prisma.TransactionClient, key: string, snapshot: string,
+  audit: { actorUserId: string; action: string; target: string },
+) {
+  // Kunci baris yang sama dengan take/refresh/release sampai audit tersimpan.
+  const [row] = await tx.$queryRaw<{ value: string }[]>`
+    SELECT "value" FROM "Setting" WHERE "key" = ${key} FOR UPDATE
+  `;
+  const activity = row && planActivity(row.value);
+  if (!activity?.count || activity.snapshot !== snapshot) return null;
+  await tx.setting.delete({ where: { key } });
+  await tx.auditLog.create({ data: { ...audit, target: audit.target + " (" + activity.count + " request)" } });
+  return activity.count;
 }
 
 // Satu baris sementara per pembeli dan plan, dipakai lintas proses VPS.
@@ -77,7 +133,19 @@ export async function acquirePlanSlot(
   const config = await prisma.setting.findUnique({ where: { key: planLimitKey(order.packageId) } });
   const limit = Number(config?.value);
   if (!validConcurrency(limit)) return null;
-  const key = planLiveKey(apiKey.userId, order.packageId);
+  return holdSlot(planLiveKey(apiKey.userId, order.packageId), limit, live, client, streaming);
+}
+
+/** Setiap pembelian Token Pass punya slot sendiri, terpisah dari batas umum per akun. */
+export function acquirePassSlot(
+  apiKeyId: string, limit: number, live: LiveRequestContext, client: AbortSignal, streaming: boolean,
+) {
+  return holdSlot(passLiveKey(apiKeyId), limit, live, client, streaming);
+}
+
+async function holdSlot(
+  key: string, limit: number, live: LiveRequestContext, client: AbortSignal, streaming: boolean,
+) {
   const id = randomUUID();
   const result = await changeSlots(key, id, "take", limit);
   if (!result.ok) return { ...result, limit };
