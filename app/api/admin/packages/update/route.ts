@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { passError, planError, planLimits, savePlanLimit } from "@/app/lib/plan-settings";
+import { passError, planError, planLimits, saveAgentic, savePlanLimit } from "@/app/lib/plan-settings";
 import { TOKEN_PASS } from "@/app/lib/unlimited";
 import { lockPlanSlots, savePlanCapacity } from "@/app/lib/plan-stock";
 import { auth } from "@/app/lib/auth";
@@ -43,6 +43,7 @@ export async function POST(request: Request) {
       tokenQuota?: string | number;
       stock?: number;
       isPromo?: boolean;
+      agentic?: boolean;
       isActive?: boolean;
       price?: number;
       toksPrice?: number | null;
@@ -113,6 +114,11 @@ export async function POST(request: Request) {
       data.isPromo = body.isPromo;
     }
 
+    if (body.agentic !== undefined && typeof body.agentic !== "boolean") {
+      return NextResponse.json({ success: false, error: "Status khusus agentic tidak valid" }, { status: 400 });
+    }
+    const agentic = plan ? undefined : body.agentic;
+
     if (typeof body.isActive === "boolean") {
       data.isActive = body.isActive;
     }
@@ -170,7 +176,7 @@ export async function POST(request: Request) {
       data.allowedModels = (body.allowedModels as string[]).map((m) => m.trim()).filter(Boolean);
     }
 
-    if (Object.keys(data).length === 0 && !((plan || pass) && body.concurrency !== undefined)) {
+    if (Object.keys(data).length === 0 && !((plan || pass) && body.concurrency !== undefined) && agentic === undefined) {
       return NextResponse.json({ success: false, error: "Tidak ada perubahan" }, { status: 400 });
     }
 
@@ -208,6 +214,7 @@ export async function POST(request: Request) {
           if (pending) throw new Error(PENDING_MODELS);
         }
         if ((plan || pass) && body.concurrency !== undefined) await savePlanLimit(tx, id, body.concurrency);
+        if (agentic !== undefined) await saveAgentic(tx, id, agentic);
       });
     } catch (e) {
       if (e instanceof Error && (e.message === PENDING_MODELS || e.message === CAPACITY_ERROR)) {

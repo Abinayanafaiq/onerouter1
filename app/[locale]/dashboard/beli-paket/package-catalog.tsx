@@ -62,9 +62,10 @@ export async function PackageCatalog({ promoOnly = false }: { promoOnly?: boolea
       lowestUnit,
       promo: pkg.isPromo,
       // enrich() menaruh kuota, masa aktif, lalu batasan model di urutan awal.
-      // Batas Token Pass (baris berikutnya) sudah tampil sebagai gambar.
-      features: pkg.features.slice((pkg.allowedModels.length ? 3 : 2) + (pkg.concurrency ? 1 : 0)),
+      // Batas Token Pass dan tanda agentic (baris berikutnya) sudah tampil sendiri.
+      features: pkg.features.slice((pkg.allowedModels.length ? 3 : 2) + (pkg.concurrency ? 1 : 0) + (pkg.agentic ? 1 : 0)),
       concurrency: pkg.concurrency ?? 0,
+      agentic: !!pkg.agentic,
     };
   }
 

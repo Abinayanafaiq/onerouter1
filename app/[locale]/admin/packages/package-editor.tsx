@@ -17,6 +17,7 @@ export type PackageData = {
   capacity?: number;
   inferredCapacity?: boolean;
   isPromo: boolean;
+  agentic: boolean;
   productType: string;
   isActive: boolean;
   allowedModels: string[];
@@ -86,6 +87,7 @@ export function PackageEditor({
     sort: String(pkg?.sort ?? 0),
     stock: String(pkg?.capacity ?? pkg?.stock ?? 0),
     isPromo: pkg?.isPromo ?? false,
+    agentic: pkg?.agentic ?? false,
     productType: pkg?.productType ?? "TOKEN_PACKAGE",
     isActive: pkg?.isActive ?? true,
     allowedModels: pkg?.allowedModels?.join(", ") ?? "",
@@ -122,6 +124,7 @@ export function PackageEditor({
         stock: !isCreate && !pkg?.inferredCapacity && Number(form.stock) === (pkg?.capacity ?? pkg?.stock)
           ? undefined : parseInt(form.stock, 10) || 0,
         isPromo: form.isPromo,
+        agentic: unlimited ? undefined : form.agentic,
         productType: form.productType,
         isActive: form.isActive,
         allowedModels: selected,
@@ -193,6 +196,9 @@ export function PackageEditor({
             )}
             {pkg.isPromo && (
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-900/40 text-rose-300">Promo</span>
+            )}
+            {pkg.agentic && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-900/40 text-emerald-300">Khusus agentic</span>
             )}
             {soldOut && (
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-red-900/40 text-red-300">Stok habis</span>
@@ -358,6 +364,12 @@ export function PackageEditor({
           <div className="flex items-center gap-2 h-[34px]">
             <Toggle checked={form.isPromo} onChange={(v) => set("isPromo", v)} label="Paket promo" />
             <span className="text-xs text-neutral-400">{form.isPromo ? "Promo (tidak bisa diperpanjang)" : "Reguler"}</span>
+          </div>
+        </Field>}
+        {!unlimited && <Field label="Khusus agentic coding">
+          <div className="flex items-center gap-2 min-h-[34px]">
+            <Toggle checked={form.agentic} onChange={(v) => set("agentic", v)} label="Khusus agentic coding" />
+            <span className="text-xs text-neutral-400">{form.agentic ? "Pembeli harus setuju aturan cache hit" : "Bebas dipakai"}</span>
           </div>
         </Field>}
         {isCreate && (

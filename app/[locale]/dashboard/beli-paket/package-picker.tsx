@@ -23,6 +23,8 @@ export type PackageChoice = {
   features: string[];
   /** Batas request bersamaan Token Pass. 0 = paket biasa. */
   concurrency: number;
+  /** Hanya untuk agentic coding; aturannya disetujui di halaman checkout. */
+  agentic: boolean;
 };
 
 export type PackageModelGroup = {
@@ -69,6 +71,7 @@ function PackageDetails({ model, option }: { model: PackageModelGroup; option: P
         <dt>{t("activePeriod")}</dt><dd>{option.period}</dd>
         {option.unitPrice && <><dt>{t("unitLabel")}</dt><dd>{option.unitPrice}</dd></>}
         <dt>{t("stock")}</dt><dd className={option.stock <= 5 ? "text-amber-200" : undefined}>{option.stockLabel}</dd>
+        {option.agentic && <><dt>{t("usageLabel")}</dt><dd className="text-[#62debc]">{t("usageAgentic")}</dd></>}
         {model.modelIds.length > 0 && (
           <><dt>{t("modelId")}</dt><dd className="font-mono text-xs leading-5 [overflow-wrap:anywhere]">{model.modelIds.join(", ")}</dd></>
         )}

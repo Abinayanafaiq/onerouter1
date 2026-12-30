@@ -59,6 +59,7 @@ export default async function TokenPassPage() {
                     <p className="mt-1 text-[13px] text-[#cda9bf]">
                       {t("unitShort", { price: rupiah(pkg.price * 1_000_000 / Number(pkg.tokenQuota), 2) })}
                     </p>
+                    {pkg.agentic && <p className="mt-1 text-[13px] font-semibold text-[#ffdead]">{t("usageAgentic")}</p>}
                   </div>
                   <div className="relative mt-5">
                     <PassArt count={count} label={t("passConcurrent", { count })} />

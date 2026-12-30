@@ -60,6 +60,8 @@ export function orderTerms(pkg: Priced, renewing: boolean) {
 }
 
 export const planLimitKey = (id: string) => "plan:limit:" + id;
+/** Penanda paket yang hanya untuk agentic coding / cache hit tinggi. */
+export const agenticKey = (id: string) => "plan:agentic:" + id;
 
 // Token Pass = paket token (kuota, masa aktif, stok) dengan batas request
 // bersamaan sendiri. Di database tipenya tetap TOKEN_PACKAGE dan batasnya

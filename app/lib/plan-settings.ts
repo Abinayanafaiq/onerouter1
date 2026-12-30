@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { planLimitKey, validConcurrency } from "./unlimited";
+import { agenticKey, planLimitKey, validConcurrency } from "./unlimited";
 
 export async function planLimits(ids: string[]) {
   const limits = new Map<string, number>();
@@ -18,6 +18,20 @@ export async function planLimits(ids: string[]) {
 export async function savePlanLimit(tx: Prisma.TransactionClient, id: string, limit: number) {
   if (!validConcurrency(limit)) throw new Error("Batas plan tidak valid");
   const key = planLimitKey(id), value = String(limit);
+  await tx.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+}
+
+/** Paket yang ditandai admin khusus agentic coding. Tanpa penanda = bebas dipakai. */
+export async function agenticPackages(ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  const rows = await prisma.setting.findMany({
+    where: { key: { in: ids.map(agenticKey) } }, select: { key: true, value: true },
+  });
+  return new Set(rows.filter(row => row.value === "1").map(row => row.key.slice(agenticKey("").length)));
+}
+
+export async function saveAgentic(tx: Prisma.TransactionClient, id: string, on: boolean) {
+  const key = agenticKey(id), value = on ? "1" : "0";
   await tx.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
 }
 

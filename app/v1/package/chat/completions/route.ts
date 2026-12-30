@@ -610,7 +610,8 @@ async function handleChat(request: Request, live: LiveRequestContext, wantsStrea
   try {
     data = JSON.parse(raw) as Record<string, unknown>;
   } catch {
-    if (!plan) console.error(`[${ts()}] [v1/package/chat] upstream balas bukan JSON valid (status ${upstream.status}):`, raw.slice(0, 500));
+    // Isinya bisa berupa jawaban untuk pembeli, jadi yang dicatat hanya ukuran dan tipenya.
+    if (!plan) console.error(`[${ts()}] [v1/package/chat] upstream balas bukan JSON valid (status ${upstream.status}): ${raw.length} karakter, content-type=${upstream.headers.get("content-type")}`);
     if (reservation) await releasePackageTokens(reservation.id);
     if (!plan) console.log(`[${ts()}] [v1/package/chat] reservation released (invalid upstream response)`);
     await logUpstreamFailure(502);

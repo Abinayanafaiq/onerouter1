@@ -14,6 +14,7 @@ import { CheckoutForm } from "./form";
 import { validateRenewalKey } from "@/app/lib/package-renewal";
 import { getSavedWhatsApp } from "@/app/lib/whatsapp-server";
 import { isUncensoredPackage } from "@/app/lib/uncensored";
+import { AgenticGate } from "@/app/components/agentic-gate";
 import { UncensoredNotice } from "@/app/components/uncensored-notice";
 
 export const metadata: Metadata = {
@@ -274,6 +275,7 @@ export default async function CheckoutPage({
         </div>
 
         {isUncensoredPackage(pkg) && <UncensoredNotice className="mt-6" />}
+        {pkg.agentic && <AgenticGate back={renewalKey ? "/dashboard/packages" : pkg.concurrency ? "/dashboard/token-pass" : "/dashboard/beli-paket"} />}
 
         {/* Payment method */}
         <div className="mt-6">

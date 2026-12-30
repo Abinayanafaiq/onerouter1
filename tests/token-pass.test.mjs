@@ -42,7 +42,7 @@ function fixture() {
     const r = await fn(new Request("https://mock.invalid", { method: "POST", body: JSON.stringify(body) }));
     return { status: r.status, ...(await r.json()) };
   };
-  return { packages, settings, create: b => call(create, b), update: b => call(update, b), as: r => { role = r; } };
+  return { packages, settings, agentic: mock["@/app/lib/plan-settings"].agenticPackages, create: b => call(create, b), update: b => call(update, b), as: r => { role = r; } };
 }
 
 const deepseek = {
@@ -82,4 +82,22 @@ test("admin mengubah batas dan stok, tipe Token Pass tidak bisa ditukar dengan p
   assert.equal((await f.update({ id: "p2", productType: "TOKEN_PASS", concurrency: 2 })).status, 400);
   assert.equal((await f.update({ id: "p2", productType: "TOKEN_PACKAGE", stock: 3 })).status, 200);
   assert.deepEqual([...f.settings], [["plan:limit:p1", "3"]]);
+});
+
+test("tanda khusus agentic disimpan di Setting, bisa dimatikan, dan tidak mengubah paket lama", async () => {
+  const f = fixture();
+  const token = { name: "Paket 100jt", productType: "TOKEN_PACKAGE", tokenQuota: "100000000", durationDays: 5, price: 15000, stock: 10 };
+  assert.equal((await f.create(token)).status, 200);
+  assert.equal(f.settings.size, 0);
+  assert.equal((await f.create({ ...token, agentic: true })).status, 200);
+  assert.deepEqual([...f.settings], [["plan:agentic:p2", "1"]]);
+  assert.deepEqual([...await f.agentic(["p1", "p2"])], ["p2"]);
+
+  assert.equal((await f.update({ id: "p2", agentic: "ya" })).status, 400);
+  assert.equal((await f.update({ id: "p2", stock: 3 })).status, 200);
+  assert.deepEqual([...await f.agentic(["p2"])], ["p2"]);
+  assert.equal((await f.update({ id: "p2", agentic: false })).status, 200);
+  assert.equal((await f.agentic(["p2"])).size, 0);
+  assert.equal((await f.update({ id: "p1", agentic: true })).status, 200);
+  assert.deepEqual([...await f.agentic(["p1", "p2"])], ["p1"]);
 });

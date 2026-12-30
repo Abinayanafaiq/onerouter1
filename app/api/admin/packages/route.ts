@@ -1,6 +1,6 @@
 import { savePlanCapacity } from "@/app/lib/plan-stock";
 import { NextResponse } from "next/server";
-import { passError, planError, savePlanLimit } from "@/app/lib/plan-settings";
+import { passError, planError, saveAgentic, savePlanLimit } from "@/app/lib/plan-settings";
 import { TOKEN_PASS } from "@/app/lib/unlimited";
 import { auth } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
@@ -45,6 +45,7 @@ export async function POST(request: Request) {
       sort?: number;
       stock?: number;
       isPromo?: boolean;
+      agentic?: boolean;
       productType?: string;
       isActive?: boolean;
       allowedModels?: unknown;
@@ -118,6 +119,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Status promo tidak valid" }, { status: 400 });
     }
 
+    if (body.agentic !== undefined && typeof body.agentic !== "boolean") {
+      return NextResponse.json({ success: false, error: "Status khusus agentic tidak valid" }, { status: 400 });
+    }
+
     // Model khusus: array modelId yang boleh dipakai key paket ini.
     // Kosong = semua model paket boleh.
     let allowedModels: string[] = [];
@@ -163,6 +168,7 @@ export async function POST(request: Request) {
         await savePlanCapacity(tx, pkg.id, stock);
       }
       if (pass) await savePlanLimit(tx, pkg.id, body.concurrency!);
+      if (productType !== "UNLIMITED" && body.agentic) await saveAgentic(tx, pkg.id, true);
       return pkg;
     });
 

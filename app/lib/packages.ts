@@ -1,9 +1,9 @@
-import { planLimits, planError } from "./plan-settings";
+import { agenticPackages, planLimits, planError } from "./plan-settings";
 import { planSlots } from "./plan-stock";
 import { prisma } from "./prisma";
 import type { Package } from "@prisma/client";
 
-export type PackageDef = Package & { features: string[]; highlight?: boolean; concurrency?: number };
+export type PackageDef = Package & { features: string[]; highlight?: boolean; concurrency?: number; agentic?: boolean };
 
 /**
  * Set true untuk mengaktifkan kembali pembayaran crypto (BTCPay & USDT BEP20)
@@ -55,12 +55,13 @@ export function formatDuration(durationDays: number): string {
   return durationDays === 1 ? "Aktif 24 jam" : `Aktif ${durationDays} hari`;
 }
 
-function enrich(p: Package, concurrency?: number): PackageDef {
+function enrich(p: Package, concurrency?: number, agentic = false): PackageDef {
   const allowed = p.allowedModels ?? [];
   const extras = EXTRA_FEATURES[p.id] ?? [];
   return {
     ...p,
     concurrency,
+    agentic,
     features: [
       formatTokenQuota(p.tokenQuota),
       formatDuration(p.durationDays),
@@ -74,6 +75,7 @@ function enrich(p: Package, concurrency?: number): PackageDef {
           ? []
           : ["Semua model paket aktif"]),
       ...(concurrency ? [`Token Pass: maksimal ${concurrency} request bersamaan`] : []),
+      ...(agentic ? ["Khusus agentic coding"] : []),
       ...extras,
     ],
     highlight: HIGHLIGHTS.has(p.id),
@@ -86,8 +88,9 @@ export async function getAllPackages(): Promise<PackageDef[]> {
     orderBy: { sort: "asc" },
   });
   // Hanya paket yang punya batas sendiri (Token Pass) yang muncul di sini.
-  const limits = await planLimits(packages.map(p => p.id));
-  return packages.map(p => enrich(p, limits.get(p.id)));
+  const ids = packages.map(p => p.id);
+  const [limits, agentic] = await Promise.all([planLimits(ids), agenticPackages(ids)]);
+  return packages.map(p => enrich(p, limits.get(p.id), agentic.has(p.id)));
 }
 
 export async function findPackage(id: string): Promise<PackageDef | null> {
@@ -99,5 +102,6 @@ export async function findPackage(id: string): Promise<PackageDef | null> {
     if (await planError(concurrency, p.allowedModels, p.price, p.durationDays)) return null;
     return { ...p, stock: slots.get(p.id)?.available ?? 0, concurrency, features: ["Tanpa kuota token", formatDuration(p.durationDays)] };
   }
-  return enrich(p, p.productType === "TOKEN_PACKAGE" ? (await planLimits([p.id])).get(p.id) : undefined);
+  const [limits, agentic] = await Promise.all([planLimits([p.id]), agenticPackages([p.id])]);
+  return enrich(p, p.productType === "TOKEN_PACKAGE" ? limits.get(p.id) : undefined, agentic.has(p.id));
 }
