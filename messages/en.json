@@ -527,9 +527,18 @@
   },
   "Models": {
     "title": "AI Model Catalog",
-    "subtitle": "All frontier models behind one API key. Pay per token, OpenAI compatible.",
-    "viewPricing": "View pricing",
-    "getStarted": "Start free"
+    "subtitle": "One API key for every model. OpenAI compatible, pay per token.",
+    "getStarted": "Start free",
+    "tableHead": "Model, price per 1 million tokens",
+    "copyId": "Copy model ID",
+    "copied": "Copied",
+    "lowest": "Lowest rate",
+    "context": "context {value}",
+    "contextAll": "All models have {value} context",
+    "perMillion": "Price per 1 million tokens",
+    "empty": "The model catalog is being updated.",
+    "ctaTitle": "Looking for an affordable model API for production?",
+    "ctaText": "Clear token prices in rupiah, flexible top-ups, and one API key for every model. Also read our guide to <link>affordable AI model APIs in Indonesia</link>."
   },
   "LanguageSwitcher": {
     "label": "Language",

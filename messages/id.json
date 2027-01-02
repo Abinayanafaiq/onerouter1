@@ -527,9 +527,18 @@
   },
   "Models": {
     "title": "Katalog Model AI",
-    "subtitle": "Semua model frontier di balik satu API key. Harga per token, kompatibel OpenAI.",
-    "viewPricing": "Lihat harga",
-    "getStarted": "Mulai gratis"
+    "subtitle": "Satu API key untuk semua model. Kompatibel OpenAI, bayar per token.",
+    "getStarted": "Mulai gratis",
+    "tableHead": "Model, harga per 1 juta token",
+    "copyId": "Salin model ID",
+    "copied": "Tersalin",
+    "lowest": "Tarif terendah",
+    "context": "konteks {value}",
+    "contextAll": "Konteks semua model {value}",
+    "perMillion": "Harga per 1 juta token",
+    "empty": "Katalog model sedang diperbarui.",
+    "ctaTitle": "Cari API model murah untuk production?",
+    "ctaText": "Harga token transparan dalam rupiah, isi saldo fleksibel, dan satu API key multi-model. Baca juga panduan <link>API model AI murah di Indonesia</link>."
   },
   "LanguageSwitcher": {
     "label": "Bahasa",
