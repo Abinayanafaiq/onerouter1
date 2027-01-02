@@ -102,7 +102,16 @@ export async function drawUsageCard(canvas: HTMLCanvasElement, text: UsageCardTe
   if (!ctx) throw new Error("Canvas tidak tersedia");
 
   const all = Object.values(text).join("") + "9inference.cloud";
-  await Promise.all([400, 500, 600].map((weight) => document.fonts.load(`${weight} 40px ${family}`, all)));
+  // Hanya font utama yang dimuat. Daftar lengkapnya berisi "Inter Fallback" yang
+  // bersumber dari local(Arial); Android tidak punya Arial, sehingga memuat
+  // seluruh daftar selalu gagal di sana. Kalau font utama pun gagal diunduh,
+  // kartu tetap digambar dengan font sistem.
+  const [primary] = family.split(",");
+  try {
+    await Promise.all([400, 500, 600].map((weight) => document.fonts.load(`${weight} 40px ${primary}`, all)));
+  } catch (e) {
+    console.warn("[drawUsageCard] font gagal dimuat", e);
+  }
   drawSky(ctx);
 
   const write = (value: string, x: number, y: number, o: {
