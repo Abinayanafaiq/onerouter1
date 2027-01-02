@@ -10,7 +10,7 @@ import { serializeJsonLd } from "@/app/lib/json-ld";
 import { getEnabledModels } from "@/app/lib/models";
 import { toModelCardData } from "@/app/lib/model-card-data";
 import { modelDisplayName } from "@/app/lib/model-display-name";
-import { getSiteUrl } from "@/app/lib/site";
+import { getSiteUrl, getSocialImage } from "@/app/lib/site";
 import { CopyModelId } from "./copy-model-id";
 
 export const viewport: Viewport = { colorScheme: "light", themeColor: "#c6dbff" };
@@ -32,6 +32,7 @@ export async function generateMetadata({
       languages: { "id-ID": "/id/models", "en-US": "/en/models", "x-default": "/id/models" },
     },
     openGraph: {
+      images: [getSocialImage(locale)],
       title: `${t("modelsTitle")} | 9inference`,
       description: t("modelsDescription"),
       url: `/${locale}/models`,

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { PublicShell } from "@/app/components/public-shell";
 import { BreadcrumbJsonLd } from "@/app/components/breadcrumb-json-ld";
+import { getSocialImage } from "@/app/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ export async function generateMetadata({
       languages: { "id-ID": "/id/terms", "en-US": "/en/terms", "x-default": "/id/terms" },
     },
     openGraph: {
+      images: [getSocialImage(locale)],
       title: t("termsTitle"),
       description: t("termsDescription"),
       url: `/${locale}/terms`,

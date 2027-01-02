@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { PublicShell } from "@/app/components/public-shell";
 import { BreadcrumbJsonLd } from "@/app/components/breadcrumb-json-ld";
 import { getAllPosts, getPostBySlug } from "@/app/lib/blog-posts";
-import { getSiteUrl } from "@/app/lib/site";
+import { getSiteUrl, getSocialImage } from "@/app/lib/site";
 import { serializeJsonLd } from "@/app/lib/json-ld";
 
 type Props = { params: Promise<{ locale: string; slug: string }> };
@@ -30,6 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       },
     },
     openGraph: {
+      images: [getSocialImage(locale)],
       title: post.title,
       description: post.description,
       type: "article",

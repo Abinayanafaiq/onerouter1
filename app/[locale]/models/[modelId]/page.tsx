@@ -5,7 +5,7 @@ import { PublicShell } from "@/app/components/public-shell";
 import { BreadcrumbJsonLd } from "@/app/components/breadcrumb-json-ld";
 import { getEnabledModels, getModelByModelId } from "@/app/lib/models";
 import { toModelCardData } from "@/app/lib/model-card-data";
-import { getSiteUrl } from "@/app/lib/site";
+import { getSiteUrl, getSocialImage } from "@/app/lib/site";
 import { serializeJsonLd } from "@/app/lib/json-ld";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +45,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       },
     },
     openGraph: {
+      images: [getSocialImage(locale)],
       title: `${title} | 9inference`,
       description,
       url: `/${locale}/models/${encodeURIComponent(m.modelId)}`,

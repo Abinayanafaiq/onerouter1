@@ -8,6 +8,7 @@ import {
   type ModelStatus,
   type ServiceState,
 } from "@/app/lib/status";
+import { getSocialImage } from "@/app/lib/site";
 
 export async function generateMetadata({
   params,
@@ -24,6 +25,7 @@ export async function generateMetadata({
       languages: { "id-ID": "/id/status", "en-US": "/en/status", "x-default": "/id/status" },
     },
     openGraph: {
+      images: [getSocialImage(locale)],
       title: `${t("statusTitle")} | 9inference`,
       description: t("statusDescription"),
       url: `/${locale}/status`,

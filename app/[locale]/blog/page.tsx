@@ -4,6 +4,7 @@ import { Link } from "@/i18n/navigation";
 import { PublicShell } from "@/app/components/public-shell";
 import { BreadcrumbJsonLd } from "@/app/components/breadcrumb-json-ld";
 import { getAllPosts } from "@/app/lib/blog-posts";
+import { getSocialImage } from "@/app/lib/site";
 
 export async function generateMetadata({
   params,
@@ -20,6 +21,7 @@ export async function generateMetadata({
       languages: { "id-ID": "/id/blog", "en-US": "/en/blog", "x-default": "/id/blog" },
     },
     openGraph: {
+      images: [getSocialImage(locale)],
       title: t("blogTitle"),
       description: t("blogDescription"),
       url: `/${locale}/blog`,
